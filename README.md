@@ -2,6 +2,23 @@
 
 **Spectral NetGuard** is a dual-discipline **Computer Communication & Networks (CCN)** and **Digital Signal Processing (DSP)** real-time anomaly detection platform. It converts packet-arrival streams into uniform and irregular time-series telemetry to expose jittered Command-and-Control (C2) beacons, volumetric TCP SYN floods, and coordinated multi-host traffic clusters.
 
+![Spectral NetGuard Walkthrough](docs/media/walkthrough.gif)
+
+## Screenshots
+
+### Dark Theme (Aqua · Ultramarine · Black)
+![Spectral NetGuard Dark Theme Dashboard](docs/media/dashboard-dark.png)
+
+### Light Theme (Butter · Raspberry · Eggplant · White)
+![Spectral NetGuard Light Theme Dashboard](docs/media/dashboard-light.png)
+
+| C2 Beacon Inspection (`P-Score Factors` + Autocorrelation) | Butterworth DSP Filter Lab (`Bandpass O4`) |
+| --- | --- |
+| ![C2 Beacon Inspection](docs/media/c2-inspection.png) | ![Butterworth DSP Filter Lab](docs/media/dsp-filter-lab.png) |
+
+### PCAP Replay Scrubber (`sample_mixed_capture.pcap`)
+![PCAP Replay Scrubber](docs/media/pcap-replay.png)
+
 ## Key Capabilities
 
 - **Multi-Source Capture (`core/capture.py`)**
@@ -25,8 +42,9 @@
   - Strict whitelist rejecting loopback, link-local, multicast, unspecified, and discovered local host IPs (`HTTP 403`).
   - Blocked IPs are immediately dropped from live simulation and PCAP pipelines with full audit logging.
 - **Precision Instrument UI (`templates/index.html`, `static/`)**
-  - Dark Obsidian primary theme + Clean Light Lab theme with full CSS token architecture.
-  - High-DPI Canvas 2D charts: Time-Domain Waveform (Raw vs Filtered + zoom/crosshair), Frequency Spectrum (clickable peaks matching Flow Matrix), STFT Waterfall Spectrogram (256-entry thermal LUT + dB colorbar), and Autocorrelation Lag plot.
+  - Dual gradient themes with WCAG AA contrast: **Dark** (Aqua `#8CEAEF` / Ultramarine `#2E4AD1` / Black `#090D16`) and **Light** (Butter `#F7D37B` / Raspberry `#CF386D` / Eggplant `#3D1C4F` / White `#FFFFFF`).
+  - Dynamic viewport-responsive layout (`clamp()`/`vw`/`vh` sizing, desktop viewport lock, stacked 2-column dock at `≤1100px`) verified across `1024×768` through `2560×1440`.
+  - High-DPI Canvas 2D charts: Time-Domain Waveform (Raw vs Filtered + zoom/crosshair), Frequency Spectrum (clickable peaks matching Flow Matrix), STFT Waterfall Spectrogram (theme-matched 256-entry LUT + dB colorbar), and Autocorrelation Lag plot.
   - Zero external CDN dependencies; native Engine.IO v4 / Socket.IO v4 WebSocket client with HTTP polling fallback.
 
 ## Quick Start
@@ -62,8 +80,9 @@ spectral-netguard/
 │   ├── test_flow_and_scorer.py   # Flow tracking, SYN flood, jittered C2 vs Poisson, DBSCAN
 │   └── test_api.py               # REST, PCAP upload/demo, containment, SocketIO tests
 ├── templates/index.html          # Edge-to-edge telemetry workbench
+├── docs/media/                   # README screenshots and animated walkthrough GIF
 └── static/
-    ├── css/tokens.css            # Dark Obsidian & Light Lab design tokens
+    ├── css/tokens.css            # Dark (Aqua/Ultramarine) & Light (Butter/Raspberry/Eggplant) tokens
     ├── css/style.css             # Precision instrument layout & responsive rules
     └── js/
         ├── charts.js             # High-DPI Canvas 2D Waveform, Spectrum, STFT, ACF charts
