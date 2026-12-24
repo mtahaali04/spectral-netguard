@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spectral NetGuard — CCN &amp; DSP Anomaly Workbench</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238CEAEF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2.5 4 6v5.5c0 4.9 3.4 9.1 8 10 4.6-.9 8-5.1 8-10V6l-8-3.5z'/%3E%3Cpolyline points='6.5 12 9.5 12 11 8.5 13 15.5 14.5 12 17.5 12'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Top Instrument Bar -->
+      <header class="topbar" role="banner">
+        <div class="topbar-group">
+          <div class="brand">
+            <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2.5 4 6v5.5c0 4.9 3.4 9.1 8 10 4.6-.9 8-5.1 8-10V6l-8-3.5z" />
+              <polyline points="6.5 12 9.5 12 11 8.5 13 15.5 14.5 12 17.5 12" />
+            </svg>
+            <span class="brand-name">Spectral NetGuard</span>
+          </div>
+
+          <div class="segmented" role="group" aria-label="Capture mode">
+            <button type="button" class="seg-btn active" data-mode="sim" id="modeSimBtn">Sim</button>
+            <button type="button" class="seg-btn" data-mode="pcap" id="modePcapBtn">PCAP</button>
+            <button type="button" class="seg-btn" data-mode="live" id="modeLiveBtn">Live</button>
+          </div>
+
+          <div class="topbar-group" id="simControls">
+            <label for="scenarioSelect" class="sr-only">Simulator scenario</label>
+            <select id="scenarioSelect" class="select-ctrl" aria-label="Simulator scenario">
+              <option value="combined" selected>Combined (C2 + SYN)</option>
+              <option value="c2_beacon">C2 Beacon (2s ↔ 5s)</option>
+              <option value="syn_flood">SYN Flood Burst</option>
+              <option value="baseline">Normal Baseline</option>
+            </select>
+            <button type="button" class="btn btn-primary" id="simToggleBtn">Stop Sim</button>
+            <button type="button" class="btn btn-warn" id="c2ShiftBtn" title="Shift C2 beacon interval between 2.0s (0.5 Hz) and 5.0s (0.2 Hz)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="17 1 21 5 17 9" />
+                <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                <polyline points="7 23 3 19 7 15" />
+                <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+              </svg>
+              <span>Shift C2</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="topbar-group">
+          <div class="conn-pill" id="connPill" role="status" aria-live="polite">
+            <span class="conn-dot" aria-hidden="true"></span>
+            <span id="connLabel">Connecting</span>
+          </div>
+
+          <button type="button" class="btn" id="streamPauseBtn" aria-pressed="false" title="Pause or resume incoming telemetry frames">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="6" y="4" width="4" height="16" />
+              <rect x="14" y="4" width="4" height="16" />
+            </svg>
+            <span id="streamPauseLabel">Pause</span>
+          </button>
+
+          <button type="button" class="btn btn-icon" id="themeToggleBtn" aria-label="Switch color theme" title="Toggle Dark (Aqua/Ultramarine) / Light (Butter/Raspberry/Eggplant) theme">
+            <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <line x1="12" y1="2" x2="12" y2="4" />
+              <line x1="12" y1="20" x2="12" y2="22" />
+              <line x1="4.93" y1="4.93" x2="6.34" y2="6.34" />
+              <line x1="17.66" y1="17.66" x2="19.07" y2="19.07" />
+              <line x1="2" y1="12" x2="4" y2="12" />
+              <line x1="20" y1="12" x2="22" y2="12" />
+              <line x1="4.93" y1="19.07" x2="6.34" y2="17.66" />
+              <line x1="17.66" y1="6.34" x2="19.07" y2="4.93" />
+            </svg>
+            <svg id="themeIconMoon" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- PCAP Replay Scrubber Bar (visible only in PCAP mode) -->
+      <section class="mode-bar hidden" id="pcapBar" aria-label="PCAP replay controls">
+        <input type="file" id="pcapFileInput" accept=".pcap,.pcapng,.cap" class="sr-only" />
+        <button type="button" class="btn" id="pcapUploadBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span>Upload PCAP</span>
+        </button>
+        <button type="button" class="btn" id="pcapDemoBtn">Load sample</button>
+        <button type="button" class="btn btn-primary" id="pcapPlayBtn">Play</button>
+
+        <div class="scrubber-wrap">
+          <label for="pcapScrubber" class="sr-only">PCAP replay position</label>
+          <span class="mode-meta mono" id="pcapTimeCur">0.0s</span>
+          <input type="range" id="pcapScrubber" class="scrubber-range" min="0" max="60" step="0.5" value="60" />
+          <span class="mode-meta mono" id="pcapTimeDur">60.0s</span>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Replay speed">
+          <button type="button" class="seg-btn pcap-speed" data-speed="0.5">0.5x</button>
+          <button type="button" class="seg-btn pcap-speed active" data-speed="1">1x</button>
+          <button type="button" class="seg-btn pcap-speed" data-speed="2">2x</button>
+          <button type="button" class="seg-btn pcap-speed" data-speed="5">5x</button>
+        </div>
+
+        <span class="mode-meta mono" id="pcapFileLabel">No capture loaded</span>
+      </section>
+
+      <!-- Live NIC Bar (visible only in Live mode) -->
+      <section class="mode-bar hidden" id="liveBar" aria-label="Live capture status">
+        <span class="mode-meta" id="liveStatusText">Checking Scapy live capture availability...</span>
+        <label for="liveIfaceSelect" class="sr-only">Network interface</label>
+        <select id="liveIfaceSelect" class="select-ctrl hidden" aria-label="Network interface"></select>
+        <button type="button" class="btn" id="liveRestartBtn">Reconnect NIC</button>
+      </section>
+
+      <!-- Main Edge-to-Edge Workbench -->
+      <div class="workbench">
+        <main class="main-pane">
+          <!-- Compact Telemetry KPI Strip -->
+          <section class="kpi-strip" aria-label="Key telemetry metrics">
+            <div class="kpi-cell" id="kpiRateCell">
+              <span class="kpi-label">Packet Rate</span>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiPacketRate">0.0</span>
+                <span class="kpi-unit">pkt/s</span>
+              </div>
+              <span class="kpi-sub mono" id="kpiByteRate">0 B/s</span>
+            </div>
+
+            <div class="kpi-cell" id="kpiFlowsCell">
+              <span class="kpi-label">Active Flows</span>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiActiveFlows">0</span>
+                <span class="kpi-unit">5-tuple</span>
+              </div>
+              <span class="kpi-sub mono" id="kpiTotalPkts">0 pkts captured</span>
+            </div>
+
+            <div class="kpi-cell" id="kpiPScoreCell">
+              <span class="kpi-label">Peak P-Score</span>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiMaxPScore">0.0</span>
+                <span class="kpi-unit">/ 100</span>
+              </div>
+              <span class="kpi-sub" id="kpiBeaconSummary">No beacons flagged</span>
+            </div>
+
+            <div class="kpi-cell" id="kpiEntropyCell">
+              <span class="kpi-label">Spectral Entropy</span>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiEntropy">1.00</span>
+                <span class="kpi-unit">H</span>
+              </div>
+              <span class="kpi-sub mono" id="kpiDomFreq">f0 = 0.00 Hz</span>
+            </div>
+
+            <div class="kpi-cell" id="kpiSynCell">
+              <span class="kpi-label">SYN / SYN-ACK</span>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiSynRatio">0.0</span>
+                <span class="kpi-unit">ratio</span>
+              </div>
+              <span class="kpi-sub mono" id="kpiSynDetail">0 SYN-only</span>
+            </div>
+          </section>
+
+          <!-- Cross-Panel Bidirectional Sync Bar -->
+          <div class="sync-strip hidden" id="syncStrip">
+            <div class="sync-items">
+              <span class="sync-tag" id="syncFlowTag"></span>
+              <span class="sync-tag" id="syncPeakTag"></span>
+            </div>
+            <div class="panel-actions">
+              <button type="button" class="btn btn-sm" id="clearPeakBtn">Clear Peak</button>
+              <button type="button" class="btn btn-sm" id="resetScopeBtn">Reset to Global</button>
+            </div>
+          </div>
+
+          <!-- Split Analyzer Row: Waveform + Frequency Spectrum -->
+          <section class="charts-row" aria-label="Time and frequency analyzers">
+            <article class="plot-panel">
+              <div class="panel-header">
+                <div class="panel-title-group">
+                  <h2 class="panel-title">Time-Domain Waveform</h2>
+                  <span class="panel-meta" id="waveformMeta">Aggregate · 10 Hz</span>
+                </div>
+                <div class="panel-actions">
+                  <span class="legend-inline" aria-hidden="true">
+                    <span class="legend-swatch"><span class="swatch-line raw"></span>Raw</span>
+                    <span class="legend-swatch"><span class="swatch-line"></span>Filtered</span>
+                  </span>
+                  <button type="button" class="btn btn-sm btn-icon" id="waveZoomIn" aria-label="Zoom in waveform" title="Zoom in">+</button>
+                  <button type="button" class="btn btn-sm btn-icon" id="waveZoomOut" aria-label="Zoom out waveform" title="Zoom out">−</button>
+                  <button type="button" class="btn btn-sm" id="waveReset" title="Reset waveform zoom">1:1</button>
+                </div>
+              </div>
+              <div class="canvas-wrap" id="waveformWrap">
+                <canvas id="waveformCanvas" aria-label="Time-domain packet rate waveform chart"></canvas>
+                <div class="plot-tooltip hidden" id="waveformTooltip"></div>
+              </div>
+            </article>
+
+            <article class="plot-panel">
+              <div class="panel-header">
+                <div class="panel-title-group">
+                  <h2 class="panel-title">Frequency Spectrum</h2>
+                  <span class="panel-meta" id="spectrumMeta">Welch PSD · click peak to match flows</span>
+                </div>
+                <div class="panel-actions">
+                  <span class="legend-inline" aria-hidden="true">
+                    <span class="legend-swatch"><span class="swatch-line floor"></span>Floor</span>
+                  </span>
+                </div>
+              </div>
+              <div class="canvas-wrap" id="spectrumWrap">
+                <canvas id="spectrumCanvas" aria-label="Frequency spectrum chart"></canvas>
+                <div class="plot-tooltip hidden" id="spectrumTooltip"></div>
+              </div>
+            </article>
+          </section>
+
+          <!-- Full-Width STFT Waterfall Spectrogram -->
+          <section class="plot-panel waterfall-panel" aria-label="STFT Waterfall Spectrogram">
+            <div class="panel-header">
+              <div class="panel-title-group">
+                <h2 class="panel-title">STFT Waterfall Spectrogram</h2>
+                <span class="panel-meta" id="waterfallMeta">Time × Frequency · dB/Hz</span>
+              </div>
+              <span class="panel-meta" id="c2Indicator">C2 Sim: 2.0s (0.50 Hz)</span>
+            </div>
+            <div class="canvas-wrap waterfall-wrap" id="waterfallWrap">
+              <canvas id="waterfallCanvas" aria-label="Short-time Fourier transform waterfall spectrogram"></canvas>
+              <div class="plot-tooltip hidden" id="waterfallTooltip"></div>
+            </div>
+          </section>
+
+          <!-- Live 5-Tuple Flow Matrix -->
+          <section class="flows-section" aria-label="Active 5-tuple network flows">
+            <div class="flows-toolbar">
+              <div class="filter-tabs" role="tablist" aria-label="Filter flows by status">
+                <button type="button" class="tab-chip active" role="tab" aria-selected="true" data-filter="all">All</button>
+                <button type="button" class="tab-chip" role="tab" aria-selected="false" data-filter="critical">Critical</button>
+                <button type="button" class="tab-chip" role="tab" aria-selected="false" data-filter="warning">Suspect</button>
+                <button type="button" class="tab-chip" role="tab" aria-selected="false" data-filter="normal">Normal</button>
+              </div>
+
+              <div class="topbar-group">
+                <label for="flowSearch" class="sr-only">Search flows</label>
+                <input type="search" id="flowSearch" class="input-ctrl" placeholder="Filter IP, port, proto..." />
+                <span class="panel-meta" id="flowCountLabel">0 flows</span>
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="flow-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Flow (src → dst:port/proto)</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="num">P-Score</th>
+                    <th scope="col" class="num">Dom Freq</th>
+                    <th scope="col" class="num">Rate</th>
+                    <th scope="col" class="num">IAT CV</th>
+                    <th scope="col" class="num">SYN / SA</th>
+                    <th scope="col">Cluster</th>
+                    <th scope="col" class="num">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="flowTableBody">
+                  <tr>
+                    <td colspan="9" class="empty-state">Waiting for telemetry stream...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+
+        <!-- Right Instrument Dock -->
+        <aside class="dock" aria-label="DSP lab, containment, and clusters">
+          <div class="dock-tabs" role="tablist" aria-label="Inspector tabs">
+            <button type="button" class="dock-tab active" role="tab" aria-selected="true" data-tab="lab">DSP Lab</button>
+            <button type="button" class="dock-tab" role="tab" aria-selected="false" data-tab="containment">Containment</button>
+            <button type="button" class="dock-tab" role="tab" aria-selected="false" data-tab="clusters">Clusters &amp; Alerts</button>
+          </div>
+
+          <div class="dock-body">
+            <!-- Tab 1: DSP Filter Lab -->
+            <div class="dock-panel active" id="tab-lab" role="tabpanel">
+              <div class="dock-section">
+                <h3 class="dock-section-title">Spectral Estimator</h3>
+                <div class="segmented segmented-full" role="group" aria-label="Spectrum method">
+                  <button type="button" class="seg-btn active" data-method="welch">Welch</button>
+                  <button type="button" class="seg-btn" data-method="fft">Raw FFT</button>
+                  <button type="button" class="seg-btn" data-method="lomb_scargle">Lomb-Scargle</button>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="windowFnSelect">Window</label>
+                    <select id="windowFnSelect" class="select-ctrl">
+                      <option value="hann" selected>Hann</option>
+                      <option value="hamming">Hamming</option>
+                      <option value="blackman">Blackman</option>
+                      <option value="flattop">Flat-top</option>
+                      <option value="rect">Rectangular</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="detrendSelect">Detrend</label>
+                    <select id="detrendSelect" class="select-ctrl">
+                      <option value="linear" selected>Linear</option>
+                      <option value="mean">Mean (DC)</option>
+                      <option value="none">None</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="fsInput">Sample Rate (Hz)</label>
+                    <input type="number" id="fsInput" class="input-ctrl mono" min="2" max="50" step="1" value="10" />
+                  </div>
+                  <div class="field">
+                    <label for="winSecInput">Window (sec)</label>
+                    <input type="number" id="winSecInput" class="input-ctrl mono" min="10" max="180" step="5" value="60" />
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="metricSelect">Signal Quantity</label>
+                  <select id="metricSelect" class="select-ctrl">
+                    <option value="count" selected>Packet Count / Bin</option>
+                    <option value="bytes">Payload Bytes / Bin</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="dock-section">
+                <h3 class="dock-section-title">
+                  <span>Butterworth Filter</span>
+                  <span class="panel-meta" id="nyquistLabel">Nyq 5.0 Hz</span>
+                </h3>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="filterTypeSelect">Response</label>
+                    <select id="filterTypeSelect" class="select-ctrl">
+                      <option value="none" selected>Bypass</option>
+                      <option value="lowpass">Lowpass</option>
+                      <option value="highpass">Highpass</option>
+                      <option value="bandpass">Bandpass</option>
+                      <option value="bandstop">Bandstop</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="filterOrderSelect">Order</label>
+                    <select id="filterOrderSelect" class="select-ctrl mono">
+                      <option value="2">2nd</option>
+                      <option value="4" selected>4th</option>
+                      <option value="6">6th</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="field" id="lowCutField">
+                  <label for="lowCutRange">
+                    <span>Low Cutoff</span>
+                    <span class="mono" id="lowCutVal">0.08 Hz</span>
+                  </label>
+                  <input type="range" id="lowCutRange" class="range-ctrl" min="0.02" max="4.5" step="0.02" value="0.08" />
+                </div>
+
+                <div class="field" id="highCutField">
+                  <label for="highCutRange">
+                    <span>High Cutoff</span>
+                    <span class="mono" id="highCutVal">2.50 Hz</span>
+                  </label>
+                  <input type="range" id="highCutRange" class="range-ctrl" min="0.08" max="4.8" step="0.02" value="2.50" />
+                </div>
+
+                <div class="dock-actions">
+                  <button type="button" class="btn btn-primary" id="applyDspBtn">Apply DSP</button>
+                  <button type="button" class="btn" id="resetDspBtn">Reset</button>
+                </div>
+              </div>
+
+              <div class="dock-section">
+                <h3 class="dock-section-title">
+                  <span>Autocorrelation</span>
+                  <span class="panel-meta" id="acfPeakLabel">τ* = 0.00s (0.00)</span>
+                </h3>
+                <div class="canvas-wrap acf-wrap" id="acfWrap">
+                  <canvas id="acfCanvas" aria-label="Autocorrelation lag chart"></canvas>
+                </div>
+              </div>
+
+              <div class="dock-section">
+                <h3 class="dock-section-title">
+                  <span>P-Score Factors</span>
+                  <span class="panel-meta" id="factorScopeLabel">Select flow</span>
+                </h3>
+                <div class="factor-list" id="factorList">
+                  <div class="empty-state empty-inline">Select a flow row to inspect IAT Regularity, Prominence, Env. Entropy, and ACF Secondary contributions.</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 2: Active Containment -->
+            <div class="dock-panel" id="tab-containment" role="tabpanel">
+              <div class="dock-section">
+                <h3 class="dock-section-title">
+                  <span>Firewall Engine</span>
+                  <span class="badge badge-info" id="containModeBadge">Dry-Run</span>
+                </h3>
+                <div class="switch-row">
+                  <div class="switch-label">
+                    <strong>Auto-Contain Critical</strong>
+                    <span>Block non-whitelisted C2/SYN sources automatically</span>
+                  </div>
+                  <button type="button" class="toggle" id="autoContainToggle" role="switch" aria-checked="false" aria-label="Toggle auto containment"></button>
+                </div>
+              </div>
+
+              <div class="dock-section">
+                <h3 class="dock-section-title">Manual Block</h3>
+                <form class="inline-form" id="manualBlockForm">
+                  <label for="blockIpInput" class="sr-only">IP address to block</label>
+                  <input type="text" id="blockIpInput" class="input-ctrl mono" placeholder="e.g. 198.51.100.77" autocomplete="off" />
+                  <button type="submit" class="btn btn-danger">Block IP</button>
+                </form>
+                <div class="inline-error hidden" id="blockError" role="alert"></div>
+              </div>
+
+              <div class="dock-section">
+                <h3 class="dock-section-title">
+                  <span>Blocked Sources</span>
+                  <span class="panel-meta mono" id="blockedCount">0</span>
+                </h3>
+                <ul class="blocked-list" id="blockedList">
+                  <li class="empty-state">No active blocks.</li>
+                </ul>
+              </div>
+
+              <div class="dock-section">
+                <h3 class="dock-section-title">Protected Whitelist</h3>
+                <div class="cidr-chips" id="whitelistChips"></div>
+              </div>
+
+              <div class="dock-section">
+                <h3 class="dock-section-title">Audit Log</h3>
+                <ul class="audit-list" id="auditList">
+                  <li class="empty-state">No containment events recorded.</li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Tab 3: Clusters & Alerts -->
+            <div class="dock-panel" id="tab-clusters" role="tabpanel">
+              <div class="dock-section">
+                <h3 class="dock-section-title">
+                  <span>DBSCAN Clusters</span>
+                  <span class="panel-meta mono" id="clusterCount">0</span>
+                </h3>
+                <ul class="cluster-list" id="clusterList">
+                  <li class="empty-state">No correlated clusters detected.</li>
+                </ul>
+              </div>
+
+              <div class="dock-section">
+                <h3 class="dock-section-title">
+                  <span>Anomaly Feed</span>
+                  <span class="panel-meta mono" id="alertCount">0</span>
+                </h3>
+                <ul class="alert-list" id="alertList">
+                  <li class="empty-state">No anomalies triggered.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+    <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/lab.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  </body>
+</html>

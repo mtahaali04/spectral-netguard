@@ -1,0 +1,929 @@
+/* Spectral NetGuard — Reactive State Store, Engine.IO v4 WebSocket Client, & Bidirectional Sync */
+
+(function () {
+  "use strict";
+
+  const state = {
+    mode: "sim",
+    paused: false,
+    selectedFlowId: null,
+    peakFilterFreq: null,
+    flowStatusFilter: "all",
+    flowSearch: "",
+    clusterFilterId: null,
+    latestFrame: null,
+    dspSynced: false,
+    wsConnected: false,
+    ws: null,
+    reconnectTimer: null,
+    pollTimer: null,
+    reconnectAttempts: 0,
+    lastBlockedSig: "",
+    lastAuditSig: "",
+    lastClusterSig: "",
+    lastAlertSig: "",
+  };
+
+  // DOM References
+  const $ = (id) => document.getElementById(id);
+  const dom = {
+    modeBtns: Array.from(document.querySelectorAll("[data-mode]")),
+    simControls: $("simControls"),
+    scenarioSelect: $("scenarioSelect"),
+    simToggleBtn: $("simToggleBtn"),
+    c2ShiftBtn: $("c2ShiftBtn"),
+    pcapBar: $("pcapBar"),
+    liveBar: $("liveBar"),
+    liveStatusText: $("liveStatusText"),
+    liveIfaceSelect: $("liveIfaceSelect"),
+    liveRestartBtn: $("liveRestartBtn"),
+    connPill: $("connPill"),
+    connLabel: $("connLabel"),
+    streamPauseBtn: $("streamPauseBtn"),
+    streamPauseLabel: $("streamPauseLabel"),
+    themeToggleBtn: $("themeToggleBtn"),
+    themeIconSun: $("themeIconSun"),
+    themeIconMoon: $("themeIconMoon"),
+    // KPIs
+    kpiPacketRate: $("kpiPacketRate"),
+    kpiByteRate: $("kpiByteRate"),
+    kpiActiveFlows: $("kpiActiveFlows"),
+    kpiTotalPkts: $("kpiTotalPkts"),
+    kpiMaxPScore: $("kpiMaxPScore"),
+    kpiBeaconSummary: $("kpiBeaconSummary"),
+    kpiPScoreCell: $("kpiPScoreCell"),
+    kpiEntropy: $("kpiEntropy"),
+    kpiDomFreq: $("kpiDomFreq"),
+    kpiSynRatio: $("kpiSynRatio"),
+    kpiSynDetail: $("kpiSynDetail"),
+    kpiSynCell: $("kpiSynCell"),
+    // Sync bar & chart metas
+    syncStrip: $("syncStrip"),
+    syncFlowTag: $("syncFlowTag"),
+    syncPeakTag: $("syncPeakTag"),
+    clearPeakBtn: $("clearPeakBtn"),
+    resetScopeBtn: $("resetScopeBtn"),
+    waveformMeta: $("waveformMeta"),
+    spectrumMeta: $("spectrumMeta"),
+    waterfallMeta: $("waterfallMeta"),
+    c2Indicator: $("c2Indicator"),
+    acfPeakLabel: $("acfPeakLabel"),
+    factorScopeLabel: $("factorScopeLabel"),
+    factorList: $("factorList"),
+    // Flow matrix
+    filterTabs: Array.from(document.querySelectorAll(".tab-chip[data-filter]")),
+    flowSearch: $("flowSearch"),
+    flowCountLabel: $("flowCountLabel"),
+    flowTableBody: $("flowTableBody"),
+    // Dock tabs
+    dockTabs: Array.from(document.querySelectorAll(".dock-tab[data-tab]")),
+    dockPanels: Array.from(document.querySelectorAll(".dock-panel")),
+    // Containment
+    containModeBadge: $("containModeBadge"),
+    autoContainToggle: $("autoContainToggle"),
+    manualBlockForm: $("manualBlockForm"),
+    blockIpInput: $("blockIpInput"),
+    blockError: $("blockError"),
+    blockedCount: $("blockedCount"),
+    blockedList: $("blockedList"),
+    whitelistChips: $("whitelistChips"),
+    auditList: $("auditList"),
+    // Clusters & Alerts
+    clusterCount: $("clusterCount"),
+    clusterList: $("clusterList"),
+    alertCount: $("alertCount"),
+    alertList: $("alertList"),
+    // Toasts
+    toastContainer: $("toastContainer"),
+  };
+
+  function toast(message, kind = "info") {
+    const el = document.createElement("div");
+    el.className = `toast ${kind}`;
+    el.textContent = message;
+    dom.toastContainer.appendChild(el);
+    window.setTimeout(() => {
+      el.remove();
+    }, 3400);
+  }
+
+  async function apiGet(url) {
+    const res = await fetch(url);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    return data;
+  }
+
+  async function apiPost(url, body) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body || {}),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      const err = new Error(data.error || `Request failed (${res.status})`);
+      err.status = res.status;
+      err.payload = data;
+      throw err;
+    }
+    return data;
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function formatBytes(bps) {
+    if (bps >= 1024 * 1024) return `${(bps / (1024 * 1024)).toFixed(2)} MB/s`;
+    if (bps >= 1024) return `${(bps / 1024).toFixed(1)} KB/s`;
+    return `${Math.round(bps)} B/s`;
+  }
+
+  function formatTime(unixSec) {
+    const d = new Date(unixSec * 1000);
+    return d.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+
+  // Charts
+  const waveChart = new window.SpectralCharts.WaveformChart($("waveformCanvas"), $("waveformTooltip"));
+  const specChart = new window.SpectralCharts.SpectrumChart(
+    $("spectrumCanvas"),
+    $("spectrumTooltip"),
+    (clickedFreq) => {
+      state.peakFilterFreq = clickedFreq;
+      renderSyncStrip();
+      if (state.latestFrame) renderFlows(state.latestFrame.flows);
+      toast(`Highlighting flows near ${clickedFreq.toFixed(2)} Hz (±0.09 Hz).`, "info");
+    }
+  );
+  const waterfallChart = new window.SpectralCharts.WaterfallChart($("waterfallCanvas"), $("waterfallTooltip"));
+  const acfChart = new window.SpectralCharts.AutocorrChart($("acfCanvas"));
+
+  $("waveZoomIn").addEventListener("click", () => waveChart.zoomIn());
+  $("waveZoomOut").addEventListener("click", () => waveChart.zoomOut());
+  $("waveReset").addEventListener("click", () => waveChart.resetZoom());
+
+  // Theme management
+  function applyTheme(theme) {
+    const next = theme === "light" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    localStorage.setItem("netguard-theme", next);
+    dom.themeIconSun.classList.toggle("hidden", next === "light");
+    dom.themeIconMoon.classList.toggle("hidden", next === "dark");
+    waveChart.render();
+    specChart.render();
+    waterfallChart.render();
+    acfChart.render();
+  }
+
+  applyTheme(localStorage.getItem("netguard-theme") || "dark");
+  dom.themeToggleBtn.addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme") || "dark";
+    applyTheme(cur === "dark" ? "light" : "dark");
+  });
+
+  // DSP Lab & PCAP Controller
+  const lab = window.SpectralLab.initLab({
+    apiPost,
+    toast,
+    onDspApplied: (res) => {
+      if (res.analysis && state.latestFrame) {
+        state.latestFrame.analysis = res.analysis;
+        state.latestFrame.dsp_config = res.dsp_config;
+        renderAnalysis(res.analysis, res.dsp_config);
+      } else {
+        fetchSnapshot();
+      }
+    },
+    onPcapUpdated: (data) => {
+      if (data.frame) renderFrame(data.frame);
+    },
+  });
+
+  // Connection Indicator
+  function updateConnIndicator() {
+    dom.connPill.classList.remove("live", "paused", "offline");
+    if (state.paused) {
+      dom.connPill.classList.add("paused");
+      dom.connLabel.textContent = "Paused";
+    } else if (state.wsConnected) {
+      dom.connPill.classList.add("live");
+      dom.connLabel.textContent = state.mode === "pcap" ? "PCAP" : "Live";
+    } else {
+      dom.connPill.classList.add("paused");
+      dom.connLabel.textContent = "HTTP Poll";
+    }
+  }
+
+  // Rendering Functions
+  function renderModeUI(frame) {
+    state.mode = frame.mode;
+    dom.modeBtns.forEach((b) => b.classList.toggle("active", b.dataset.mode === frame.mode));
+    dom.simControls.classList.toggle("hidden", frame.mode !== "sim");
+    dom.pcapBar.classList.toggle("hidden", frame.mode !== "pcap");
+    dom.liveBar.classList.toggle("hidden", frame.mode !== "live");
+
+    if (frame.sim) {
+      dom.simToggleBtn.textContent = frame.sim.running ? "Stop Sim" : "Start Sim";
+      dom.simToggleBtn.classList.toggle("btn-primary", !frame.sim.running);
+      if (document.activeElement !== dom.scenarioSelect) {
+        dom.scenarioSelect.value = frame.sim.scenario || "combined";
+      }
+      const modeTag = frame.sim.c2_shifted ? "Shifted" : "Base";
+      dom.c2Indicator.textContent = frame.mode === "sim" && (frame.sim.scenario === "c2_beacon" || frame.sim.scenario === "combined")
+        ? `C2 Sim (${modeTag}): ${frame.sim.c2_interval_sec.toFixed(1)}s (${frame.sim.c2_freq_hz.toFixed(2)} Hz, ±${frame.sim.c2_jitter_pct}% jitter)`
+        : `Mode: ${frame.mode.toUpperCase()}`;
+    }
+
+    if (frame.pcap) {
+      lab.syncPcapState(frame.pcap);
+    }
+
+    if (frame.live) {
+      if (!frame.live.available) {
+        dom.liveStatusText.textContent = frame.live.error || "Scapy unavailable. Install scapy + Npcap/root for live NIC capture.";
+        dom.liveIfaceSelect.classList.add("hidden");
+      } else {
+        dom.liveStatusText.textContent = frame.live.running
+          ? `Sniffing ${frame.live.interface || "default interface"}`
+          : (frame.live.error || "Ready for live NIC capture");
+        if (frame.live.interfaces && frame.live.interfaces.length) {
+          dom.liveIfaceSelect.classList.remove("hidden");
+          const curVal = dom.liveIfaceSelect.value;
+          dom.liveIfaceSelect.innerHTML = frame.live.interfaces
+            .map((ifc) => `<option value="${escapeHtml(ifc)}">${escapeHtml(ifc)}</option>`)
+            .join("");
+          if (curVal) dom.liveIfaceSelect.value = curVal;
+        }
+      }
+    }
+  }
+
+  function renderKPIs(k) {
+    dom.kpiPacketRate.textContent = k.packet_rate.toFixed(1);
+    dom.kpiByteRate.textContent = formatBytes(k.byte_rate);
+    dom.kpiActiveFlows.textContent = String(k.active_flows);
+    dom.kpiTotalPkts.textContent = `${k.total_packets.toLocaleString()} pkts captured`;
+
+    dom.kpiMaxPScore.textContent = k.max_p_score.toFixed(1);
+    dom.kpiPScoreCell.classList.toggle("crit", k.max_p_score >= 68);
+    dom.kpiPScoreCell.classList.toggle("warn", k.max_p_score >= 50 && k.max_p_score < 68);
+    dom.kpiBeaconSummary.textContent = k.beacon_count > 0
+      ? `${k.beacon_count} beacon${k.beacon_count > 1 ? "s" : ""} detected`
+      : "No beacons flagged";
+
+    dom.kpiEntropy.textContent = k.spectral_entropy.toFixed(2);
+    dom.kpiDomFreq.textContent = `f0 = ${k.dominant_freq.toFixed(2)} Hz (T=${k.dominant_period_sec.toFixed(1)}s)`;
+
+    dom.kpiSynRatio.textContent = k.syn_ack_ratio.toFixed(1);
+    dom.kpiSynCell.classList.toggle("crit", k.flood_count > 0 || k.syn_ack_ratio >= 4.0);
+    dom.kpiSynDetail.textContent = k.flood_count > 0
+      ? `${k.flood_count} SYN flood · ${k.syn_only} SYN`
+      : `${k.syn_only} SYN-only`;
+  }
+
+  function renderSyncStrip() {
+    const hasFlow = Boolean(state.selectedFlowId);
+    const hasPeak = state.peakFilterFreq !== null;
+    dom.syncStrip.classList.toggle("hidden", !hasFlow && !hasPeak);
+    dom.clearPeakBtn.classList.toggle("hidden", !hasPeak);
+    dom.resetScopeBtn.classList.toggle("hidden", !hasFlow && !hasPeak);
+    dom.syncFlowTag.innerHTML = hasFlow
+      ? `<span class="badge badge-info">Inspecting</span> <span class="mono">${escapeHtml(state.selectedFlowId.replace("->", " → "))}</span>`
+      : "";
+    dom.syncPeakTag.innerHTML = hasPeak
+      ? `<span class="badge badge-warning">Peak Match</span> <span class="mono">${state.peakFilterFreq.toFixed(2)} Hz ±0.09</span>`
+      : "";
+  }
+
+  function renderAnalysis(analysis, dspCfg) {
+    if (!analysis || !analysis.dsp) return;
+    const dsp = analysis.dsp;
+    const scopeLabel = analysis.scope === "flow" ? analysis.label : "Aggregate";
+    const filtTag = dspCfg && dspCfg.filter_type !== "none" ? ` · ${dspCfg.filter_type} O${dspCfg.filter_order}` : "";
+    const metaText = `${scopeLabel} · ${dsp.fs} Hz${filtTag}`;
+    dom.waveformMeta.textContent = metaText;
+    dom.waveformMeta.title = metaText;
+
+    const methodMap = { welch: "Welch PSD", fft: "Raw FFT", lomb_scargle: "Lomb-Scargle" };
+    const mName = methodMap[dsp.active_method] || "Welch PSD";
+    dom.spectrumMeta.textContent = `${mName} · f0=${dsp.dominant_freq.toFixed(2)} Hz · click peak`;
+    dom.waterfallMeta.textContent = `STFT · ${dsp.window_sec}s window · dB/Hz`;
+
+    waveChart.setData({
+      times: dsp.times,
+      raw: dsp.raw,
+      filtered: dsp.filtered,
+      metric: dspCfg ? dspCfg.signal_metric : "count",
+    });
+    specChart.setData(dsp);
+    waterfallChart.setData(dsp.stft);
+    acfChart.setData(dsp.autocorr);
+
+    if (dsp.autocorr) {
+      dom.acfPeakLabel.textContent = `τ* = ${dsp.autocorr.peak_lag.toFixed(2)}s (${dsp.autocorr.peak_val.toFixed(2)})`;
+    }
+
+    // Factor breakdown when a flow is selected
+    if (analysis.scope === "flow" && analysis.score && analysis.score.factors) {
+      const f = analysis.score.factors;
+      dom.factorScopeLabel.textContent = `P=${analysis.score.p_score.toFixed(1)}`;
+      const items = [
+        ["IAT Regularity", f.iat_regularity, `${f.iat_regularity.toFixed(0)}%`],
+        ["Prominence", f.prominence, `Z=${f.rayleigh_z.toFixed(1)}`],
+        ["Env. Entropy", f.entropy, `H=${f.env_entropy.toFixed(2)}`],
+        ["ACF Secondary", f.autocorr, `${f.autocorr.toFixed(0)}%`],
+      ];
+      dom.factorList.innerHTML = items
+        .map(
+          ([lbl, pct, valText]) => `
+            <div class="factor-item">
+              <span class="factor-label">${escapeHtml(lbl)}</span>
+              <div class="factor-track"><div class="factor-fill" style="width:${Math.max(0, Math.min(100, pct))}%"></div></div>
+              <span class="factor-val">${escapeHtml(valText)}</span>
+            </div>`
+        )
+        .join("");
+    } else {
+      dom.factorScopeLabel.textContent = "Select flow";
+      dom.factorList.innerHTML = `<div class="empty-state empty-inline">Select a flow row to inspect IAT Regularity, Prominence, Env. Entropy, and ACF Secondary contributions.</div>`;
+    }
+  }
+
+  function renderFlows(flows) {
+    const q = state.flowSearch.trim().toLowerCase();
+    const filtered = (flows || []).filter((f) => {
+      if (state.flowStatusFilter !== "all" && f.severity !== state.flowStatusFilter) return false;
+      if (state.clusterFilterId !== null && f.cluster_id !== state.clusterFilterId) return false;
+      if (q) {
+        const hay = `${f.flow_id} ${f.classification} ${f.protocol} ${f.dst_port}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    dom.flowCountLabel.textContent = state.clusterFilterId !== null
+      ? `${filtered.length} in C${state.clusterFilterId}`
+      : `${filtered.length} flows`;
+
+    if (!filtered.length) {
+      dom.flowTableBody.innerHTML = `<tr><td colspan="9" class="empty-state">No flows match the active filter.</td></tr>`;
+      return;
+    }
+
+    dom.flowTableBody.querySelectorAll("tr[data-flow-id]").forEach((tr) => tr.setAttribute("tabindex", "0"));
+    const emptyRow = dom.flowTableBody.querySelector("td.empty-state");
+    if (emptyRow) dom.flowTableBody.innerHTML = "";
+
+    const slice = filtered.slice(0, 40);
+    const keepIds = new Set(slice.map((f) => f.flow_id));
+    const existingRows = new Map();
+    Array.from(dom.flowTableBody.querySelectorAll("tr[data-flow-id]")).forEach((tr) => {
+      if (!keepIds.has(tr.dataset.flowId)) {
+        tr.remove();
+      } else {
+        existingRows.set(tr.dataset.flowId, tr);
+      }
+    });
+
+    slice.forEach((f, idx) => {
+      const selected = state.selectedFlowId === f.flow_id;
+      const peakMatch = state.peakFilterFreq !== null && f.dominant_freq > 0 && Math.abs(f.dominant_freq - state.peakFilterFreq) <= 0.09;
+
+      let badgeCls = "badge-normal";
+      let badgeTxt = "Normal";
+      if (f.classification === "DDOS_SYN_FLOOD") {
+        badgeCls = "badge-critical";
+        badgeTxt = "SYN Flood";
+      } else if (f.classification === "C2_BEACON") {
+        badgeCls = "badge-critical";
+        badgeTxt = "C2 Beacon";
+      } else if (f.classification === "BEACON_SUSPECT") {
+        badgeCls = "badge-warning";
+        badgeTxt = "Suspect";
+      }
+
+      const barCls = f.severity === "critical" ? "critical" : f.severity === "warning" ? "warning" : "";
+      const clusterTag = f.cluster_id >= 0 ? `<span class="badge badge-neutral mono">C${f.cluster_id}</span>` : `<span class="panel-meta">—</span>`;
+      const sig = `${selected}|${peakMatch}|${badgeTxt}|${f.p_score.toFixed(0)}|${f.dominant_freq.toFixed(2)}|${f.packet_rate.toFixed(1)}|${f.iat_cv.toFixed(2)}|${f.flags.syn_only}/${f.flags.syn_ack}|${f.cluster_id}|${f.blocked}`;
+
+      let tr = existingRows.get(f.flow_id);
+      if (!tr) {
+        tr = document.createElement("tr");
+        tr.dataset.flowId = f.flow_id;
+        tr.tabIndex = 0;
+        tr.innerHTML = `
+          <td class="tuple-cell">${escapeHtml(f.src_ip)}<span class="tuple-arrow">→</span>${escapeHtml(f.dst_ip)}:${f.dst_port}/${escapeHtml(f.protocol)}</td>
+          <td></td>
+          <td class="num"></td>
+          <td class="num mono"></td>
+          <td class="num mono"></td>
+          <td class="num mono"></td>
+          <td class="num mono"></td>
+          <td></td>
+          <td class="num"></td>`;
+      }
+
+      if (tr.dataset.sig !== sig) {
+        tr.dataset.sig = sig;
+        tr.className = [selected ? "selected" : "", peakMatch ? "peak-match" : ""].filter(Boolean).join(" ");
+        tr.setAttribute("aria-selected", selected ? "true" : "false");
+        const cells = tr.children;
+        cells[1].innerHTML = `<span class="badge ${badgeCls}">${badgeTxt}</span>`;
+        cells[2].innerHTML = `<div class="pscore-cell"><div class="pscore-track"><div class="pscore-fill ${barCls}" style="width:${Math.min(100, f.p_score)}%"></div></div><span class="mono">${f.p_score.toFixed(0)}</span></div>`;
+        cells[3].textContent = `${f.dominant_freq.toFixed(2)} Hz`;
+        cells[4].textContent = `${f.packet_rate.toFixed(1)}/s`;
+        cells[5].textContent = f.iat_cv.toFixed(2);
+        cells[6].textContent = `${f.flags.syn_only}/${f.flags.syn_ack}`;
+        cells[7].innerHTML = clusterTag;
+
+        const wantUnblock = Boolean(f.blocked);
+        const existingBtn = cells[8].querySelector("button");
+        const hasUnblock = existingBtn && existingBtn.classList.contains("js-unblock");
+        if (!existingBtn || hasUnblock !== wantUnblock) {
+          cells[8].innerHTML = wantUnblock
+            ? `<button type="button" class="btn btn-sm js-unblock" data-ip="${escapeHtml(f.src_ip)}">Unblock</button>`
+            : `<button type="button" class="btn btn-sm btn-danger js-block" data-ip="${escapeHtml(f.src_ip)}" data-cls="${escapeHtml(f.classification)}">Block</button>`;
+        } else if (!wantUnblock) {
+          existingBtn.dataset.cls = f.classification;
+        }
+      }
+
+      const curAtIdx = dom.flowTableBody.children[idx];
+      if (curAtIdx !== tr) {
+        dom.flowTableBody.insertBefore(tr, curAtIdx || null);
+      }
+    });
+  }
+
+  function renderContainment(c) {
+    if (!c) return;
+    dom.containModeBadge.textContent = c.dry_run ? "Dry-Run" : "Live iptables";
+    dom.containModeBadge.className = `badge ${c.dry_run ? "badge-info" : "badge-critical"}`;
+    dom.autoContainToggle.setAttribute("aria-checked", c.auto_contain ? "true" : "false");
+
+    dom.blockedCount.textContent = String((c.blocked || []).length);
+    const blockedSig = JSON.stringify((c.blocked || []).map((r) => [r.ip, r.reason, r.dry_run]));
+    if (blockedSig !== state.lastBlockedSig) {
+      state.lastBlockedSig = blockedSig;
+      if (!c.blocked || !c.blocked.length) {
+        dom.blockedList.innerHTML = `<li class="empty-state">No active blocks.</li>`;
+      } else {
+        dom.blockedList.innerHTML = c.blocked
+          .map(
+            (rec) => `
+            <li class="list-row">
+              <div class="list-row-top">
+                <span class="mono" style="font-weight:600;">${escapeHtml(rec.ip)}</span>
+                <button type="button" class="btn btn-sm js-unblock" data-ip="${escapeHtml(rec.ip)}">Unblock</button>
+              </div>
+              <div class="list-row-detail">${escapeHtml(rec.reason)} · ${rec.dry_run ? "dry-run" : "enforced"}</div>
+            </li>`
+          )
+          .join("");
+      }
+    }
+
+    const cidrs = (c.protected_cidrs || []).concat(c.local_ips || []);
+    dom.whitelistChips.innerHTML = Array.from(new Set(cidrs))
+      .map((item) => `<span class="cidr-chip">${escapeHtml(item)}</span>`)
+      .join("");
+
+    const auditSig = JSON.stringify((c.audit_log || []).slice(0, 15).map((a) => [a.timestamp, a.action, a.detail]));
+    if (auditSig !== state.lastAuditSig) {
+      state.lastAuditSig = auditSig;
+      if (!c.audit_log || !c.audit_log.length) {
+        dom.auditList.innerHTML = `<li class="empty-state">No containment events recorded.</li>`;
+      } else {
+        dom.auditList.innerHTML = c.audit_log.slice(0, 15)
+          .map(
+            (a) => `
+            <li class="list-row">
+              <div class="list-row-top">
+                <span class="badge ${a.action === "REJECTED" ? "badge-warning" : a.action.includes("BLOCK") && !a.action.includes("UNBLOCK") ? "badge-critical" : "badge-neutral"}">${escapeHtml(a.action)}</span>
+                <span class="panel-meta">${formatTime(a.timestamp)}</span>
+              </div>
+              <div class="list-row-detail mono">${escapeHtml(a.detail)}</div>
+            </li>`
+          )
+          .join("");
+      }
+    }
+  }
+
+  function renderClustersAndAlerts(clusters, alerts) {
+    dom.clusterCount.textContent = String((clusters || []).length);
+    const clusterSig = JSON.stringify((clusters || []).map((cl) => [cl.cluster_id, cl.count, cl.avg_p_score, cl.avg_freq_hz, cl.label]));
+    if (clusterSig !== state.lastClusterSig) {
+      state.lastClusterSig = clusterSig;
+      if (!clusters || !clusters.length) {
+        dom.clusterList.innerHTML = `<li class="empty-state">No correlated clusters detected.</li>`;
+      } else {
+        dom.clusterList.innerHTML = clusters
+          .map(
+            (cl) => `
+            <li class="list-row alert-row" data-cluster-id="${cl.cluster_id}" tabindex="0" role="button">
+              <div class="list-row-top">
+                <span style="font-weight:600; font-size: var(--text-xs);">C${cl.cluster_id}: ${escapeHtml(cl.label)}</span>
+                <span class="badge ${cl.avg_p_score >= 68 ? "badge-critical" : cl.avg_p_score >= 50 ? "badge-warning" : "badge-neutral"} mono">P=${cl.avg_p_score.toFixed(0)}</span>
+              </div>
+              <div class="list-row-detail mono">${cl.count} flows · mean f=${cl.avg_freq_hz.toFixed(2)} Hz · ${escapeHtml(cl.src_ips.join(", "))}</div>
+            </li>`
+          )
+          .join("");
+      }
+    }
+
+    dom.alertCount.textContent = String((alerts || []).length);
+    const alertSig = JSON.stringify((alerts || []).slice(0, 20).map((al) => [al.id, al.message]));
+    if (alertSig !== state.lastAlertSig) {
+      state.lastAlertSig = alertSig;
+      if (!alerts || !alerts.length) {
+        dom.alertList.innerHTML = `<li class="empty-state">No anomalies triggered.</li>`;
+      } else {
+        dom.alertList.innerHTML = alerts.slice(0, 20)
+          .map(
+            (al) => `
+            <li class="list-row alert-row" data-flow-id="${escapeHtml(al.flow_id)}" tabindex="0" role="button">
+              <div class="list-row-top">
+                <span class="badge ${al.severity === "critical" ? "badge-critical" : "badge-warning"}">${escapeHtml(al.classification.replace(/_/g, " "))}</span>
+                <span class="panel-meta">${formatTime(al.timestamp)}</span>
+              </div>
+              <div class="list-row-detail">${escapeHtml(al.message)}</div>
+            </li>`
+          )
+          .join("");
+      }
+    }
+  }
+
+  function renderFrame(frame) {
+    state.latestFrame = frame;
+    if (!state.dspSynced && frame.dsp_config) {
+      state.dspSynced = true;
+      lab.applyToControls(frame.dsp_config);
+    }
+    renderModeUI(frame);
+    renderKPIs(frame.kpis);
+    renderSyncStrip();
+    renderAnalysis(frame.analysis, frame.dsp_config);
+    renderFlows(frame.flows);
+    renderContainment(frame.containment);
+    renderClustersAndAlerts(frame.clusters, frame.alerts);
+  }
+
+  // Containment Actions
+  async function handleBlockIp(ip, reason) {
+    dom.blockError.classList.add("hidden");
+    try {
+      const data = await apiPost("/api/containment/block", { ip, reason });
+      dom.blockIpInput.value = "";
+      renderContainment(data.containment);
+      toast(`Blocked ${ip} (${data.result.dry_run ? "dry-run" : "iptables"}).`, "success");
+      fetchSnapshot();
+    } catch (err) {
+      dom.blockError.textContent = err.message;
+      dom.blockError.classList.remove("hidden");
+      if (err.payload && err.payload.containment) {
+        renderContainment(err.payload.containment);
+      }
+      toast(err.message, "error");
+    }
+  }
+
+  async function handleUnblockIp(ip) {
+    try {
+      const data = await apiPost("/api/containment/unblock", { ip });
+      renderContainment(data.containment);
+      toast(`Unblocked ${ip}.`, "success");
+      fetchSnapshot();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  }
+
+  async function selectFlow(flowId) {
+    state.selectedFlowId = flowId || null;
+    renderSyncStrip();
+    if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+      state.ws.send(`42${JSON.stringify(["select_flow", { flow_id: state.selectedFlowId }])}`);
+    }
+    try {
+      const param = state.selectedFlowId ? encodeURIComponent(state.selectedFlowId) : "__global__";
+      const frame = await apiGet(`/api/telemetry?flow_id=${param}`);
+      renderFrame(frame);
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  }
+
+  async function fetchSnapshot() {
+    try {
+      const frame = await apiGet("/api/telemetry");
+      if (!state.paused) renderFrame(frame);
+    } catch (_err) {
+      /* transient poll miss handled by reconnect */
+    }
+  }
+
+  // Event Listeners
+  dom.modeBtns.forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const mode = btn.dataset.mode;
+      try {
+        state.selectedFlowId = null;
+        state.peakFilterFreq = null;
+        state.clusterFilterId = null;
+        await apiPost("/api/mode", { mode });
+        await fetchSnapshot();
+        toast(`Switched to ${mode.toUpperCase()} mode.`, "success");
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+  });
+
+  dom.scenarioSelect.addEventListener("change", async () => {
+    const scenario = dom.scenarioSelect.value;
+    try {
+      state.selectedFlowId = null;
+      state.peakFilterFreq = null;
+      state.clusterFilterId = null;
+      const data = await apiPost("/api/sim/start", { scenario, prewarm_sec: 36 });
+      if (data.frame) renderFrame(data.frame);
+      toast(`Simulator running: ${scenario}.`, "success");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  dom.simToggleBtn.addEventListener("click", async () => {
+    const running = state.latestFrame && state.latestFrame.sim && state.latestFrame.sim.running;
+    try {
+      if (running) {
+        await apiPost("/api/sim/stop", {});
+        toast("Simulator stopped.", "info");
+      } else {
+        await apiPost("/api/sim/start", { scenario: dom.scenarioSelect.value, prewarm_sec: 36 });
+        toast("Simulator started.", "success");
+      }
+      await fetchSnapshot();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  dom.c2ShiftBtn.addEventListener("click", async () => {
+    try {
+      const data = await apiPost("/api/sim/shift", {});
+      if (state.latestFrame && data.sim) {
+        state.latestFrame.sim = data.sim;
+        renderModeUI(state.latestFrame);
+      }
+      toast(`C2 beacon shifted to ${data.shift.interval_sec.toFixed(1)}s (${data.shift.freq_hz.toFixed(2)} Hz).`, "info");
+      await fetchSnapshot();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  dom.liveRestartBtn.addEventListener("click", async () => {
+    const iface = dom.liveIfaceSelect.value || undefined;
+    try {
+      await apiPost("/api/mode", { mode: "live", interface: iface });
+      await fetchSnapshot();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  dom.streamPauseBtn.addEventListener("click", () => {
+    state.paused = !state.paused;
+    dom.streamPauseBtn.setAttribute("aria-pressed", state.paused ? "true" : "false");
+    dom.streamPauseLabel.textContent = state.paused ? "Resume" : "Pause";
+    updateConnIndicator();
+  });
+
+  dom.clearPeakBtn.addEventListener("click", () => {
+    state.peakFilterFreq = null;
+    renderSyncStrip();
+    if (state.latestFrame) renderFlows(state.latestFrame.flows);
+  });
+
+  dom.resetScopeBtn.addEventListener("click", () => {
+    state.peakFilterFreq = null;
+    state.clusterFilterId = null;
+    selectFlow(null);
+  });
+
+  dom.filterTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      state.flowStatusFilter = tab.dataset.filter;
+      state.clusterFilterId = null;
+      dom.filterTabs.forEach((t) => {
+        const active = t === tab;
+        t.classList.toggle("active", active);
+        t.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      if (state.latestFrame) renderFlows(state.latestFrame.flows);
+    });
+  });
+
+  dom.flowSearch.addEventListener("input", () => {
+    state.flowSearch = dom.flowSearch.value;
+    if (state.latestFrame) renderFlows(state.latestFrame.flows);
+  });
+
+  // Flow Matrix click delegation (row select + inline Block/Unblock)
+  dom.flowTableBody.addEventListener("click", (e) => {
+    const blockBtn = e.target.closest(".js-block");
+    if (blockBtn) {
+      e.stopPropagation();
+      handleBlockIp(blockBtn.dataset.ip, `Operator block (${blockBtn.dataset.cls || "flow"})`);
+      return;
+    }
+    const unblockBtn = e.target.closest(".js-unblock");
+    if (unblockBtn) {
+      e.stopPropagation();
+      handleUnblockIp(unblockBtn.dataset.ip);
+      return;
+    }
+    const row = e.target.closest("tr[data-flow-id]");
+    if (row) {
+      const fid = row.dataset.flowId;
+      selectFlow(state.selectedFlowId === fid ? null : fid);
+    }
+  });
+
+  dom.flowTableBody.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    if (e.target.closest("button")) return;
+    const row = e.target.closest("tr[data-flow-id]");
+    if (row) {
+      e.preventDefault();
+      const fid = row.dataset.flowId;
+      selectFlow(state.selectedFlowId === fid ? null : fid);
+    }
+  });
+
+  // Dock Tabs
+  dom.dockTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const target = tab.dataset.tab;
+      dom.dockTabs.forEach((t) => {
+        const active = t === tab;
+        t.classList.toggle("active", active);
+        t.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      dom.dockPanels.forEach((p) => {
+        p.classList.toggle("active", p.id === `tab-${target}`);
+      });
+      if (target === "lab") {
+        // Ensure autocorr canvas resizes cleanly after tab reveal
+        window.requestAnimationFrame(() => acfChart.render());
+      }
+    });
+  });
+
+  // Containment Panel Actions
+  dom.autoContainToggle.addEventListener("click", async () => {
+    const next = dom.autoContainToggle.getAttribute("aria-checked") !== "true";
+    try {
+      const data = await apiPost("/api/containment/settings", { auto_contain: next });
+      renderContainment(data.containment);
+      toast(`Auto-containment ${next ? "enabled" : "disabled"}.`, "info");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  dom.manualBlockForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const ip = dom.blockIpInput.value.trim();
+    if (!ip) {
+      dom.blockError.textContent = "Enter an IPv4 or IPv6 address.";
+      dom.blockError.classList.remove("hidden");
+      return;
+    }
+    handleBlockIp(ip, "Manual operator containment");
+  });
+
+  dom.blockedList.addEventListener("click", (e) => {
+    const btn = e.target.closest(".js-unblock");
+    if (btn) handleUnblockIp(btn.dataset.ip);
+  });
+
+  dom.clusterList.addEventListener("click", (e) => {
+    const item = e.target.closest("[data-cluster-id]");
+    if (!item) return;
+    const cid = Number(item.dataset.clusterId);
+    state.clusterFilterId = state.clusterFilterId === cid ? null : cid;
+    if (state.latestFrame) renderFlows(state.latestFrame.flows);
+    toast(state.clusterFilterId !== null ? `Filtered Flow Matrix to Cluster C${cid}.` : "Cleared cluster filter.", "info");
+  });
+
+  dom.clusterList.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const item = e.target.closest("[data-cluster-id]");
+    if (!item) return;
+    e.preventDefault();
+    item.click();
+  });
+
+  dom.alertList.addEventListener("click", (e) => {
+    const item = e.target.closest("[data-flow-id]");
+    if (item) selectFlow(item.dataset.flowId);
+  });
+
+  dom.alertList.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const item = e.target.closest("[data-flow-id]");
+    if (!item) return;
+    e.preventDefault();
+    selectFlow(item.dataset.flowId);
+  });
+
+  // Zero-Dependency Engine.IO v4 / Socket.IO v4 WebSocket Client
+  function startPollingFallback() {
+    if (state.pollTimer) return;
+    state.pollTimer = window.setInterval(() => {
+      if (!state.wsConnected && !state.paused) {
+        fetchSnapshot();
+      }
+    }, 900);
+  }
+
+  function stopPollingFallback() {
+    if (state.pollTimer) {
+      window.clearInterval(state.pollTimer);
+      state.pollTimer = null;
+    }
+  }
+
+  function connectSocket() {
+    if (state.reconnectTimer) {
+      window.clearTimeout(state.reconnectTimer);
+      state.reconnectTimer = null;
+    }
+    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const wsUrl = `${proto}//${window.location.host}/socket.io/?EIO=4&transport=websocket`;
+
+    let ws;
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch (_err) {
+      state.wsConnected = false;
+      updateConnIndicator();
+      startPollingFallback();
+      return;
+    }
+
+    state.ws = ws;
+    ws.addEventListener("message", (evt) => {
+      const msg = String(evt.data || "");
+      if (msg.startsWith("0")) {
+        // Engine.IO open packet -> connect Socket.IO default namespace
+        ws.send("40");
+      } else if (msg === "2") {
+        // Engine.IO ping -> respond pong
+        ws.send("3");
+      } else if (msg.startsWith("40")) {
+        state.wsConnected = true;
+        state.reconnectAttempts = 0;
+        stopPollingFallback();
+        updateConnIndicator();
+      } else if (msg.startsWith("42")) {
+        try {
+          const parsed = JSON.parse(msg.slice(2));
+          if (Array.isArray(parsed) && parsed[0] === "telemetry_frame" && parsed[1]) {
+            if (!state.paused) renderFrame(parsed[1]);
+          }
+        } catch (_e) {
+          /* ignore malformed event */
+        }
+      }
+    });
+
+    ws.addEventListener("close", () => {
+      state.wsConnected = false;
+      updateConnIndicator();
+      startPollingFallback();
+      const delay = Math.min(6000, 1000 * Math.pow(1.4, state.reconnectAttempts++));
+      state.reconnectTimer = window.setTimeout(connectSocket, delay);
+    });
+
+    ws.addEventListener("error", () => {
+      /* close event handles backoff cleanly without spamming console */
+    });
+  }
+
+  // Boot: hydrate immediately over HTTP, then attach WebSocket stream
+  updateConnIndicator();
+  fetchSnapshot().finally(connectSocket);
+})();

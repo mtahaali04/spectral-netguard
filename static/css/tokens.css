@@ -1,0 +1,228 @@
+/* Spectral NetGuard — Design Token System
+ * Dual theme gradient architecture + dynamic viewport-responsive sizing tokens.
+ *   Dark theme:  Aqua (#8CEAEF) · Ultramarine (#2E4AD1) · Black (#090D16)
+ *   Light theme: Butter (#F7D37B) · Raspberry (#CF386D) · Eggplant (#3D1C4F) · White (#FFFFFF)
+ * All text/surface pairs maintain WCAG AA >= 4.5:1 contrast.
+ */
+
+:root {
+  /* Typography */
+  --font-sans: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", Menlo, Monaco, "Liberation Mono", monospace;
+
+  /* Fluid Type Scale (clamped to keep hardware precision across 1024px–2560px) */
+  --text-2xs: clamp(0.65625rem, 0.62rem + 0.08vw, 0.71875rem);
+  --text-xs: clamp(0.71875rem, 0.68rem + 0.09vw, 0.78125rem);
+  --text-sm: clamp(0.78125rem, 0.74rem + 0.10vw, 0.875rem);
+  --text-base: clamp(0.84375rem, 0.80rem + 0.12vw, 0.9375rem);
+  --text-md: clamp(0.95rem, 0.90rem + 0.18vw, 1.125rem);
+  --kpi-val-size: clamp(1.05rem, 1.15vw, 1.45rem);
+
+  /* Spacing Rhythm */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+
+  /* Dynamic Viewport-Responsive Dimensions */
+  --topbar-h: clamp(44px, 4.6vh, 54px);
+  --scrubber-h: clamp(40px, 4.2vh, 48px);
+  --dock-w: clamp(296px, 22.5vw, 416px);
+  --chart-h: clamp(168px, 23.5vh, 304px);
+  --waterfall-h: clamp(148px, 20.5vh, 268px);
+  --acf-h: clamp(112px, 14vh, 176px);
+  --pad-x: clamp(8px, 0.85vw, 16px);
+  --pad-y: clamp(6px, 0.65vh, 11px);
+  --ctrl-h: clamp(26px, 2.75vh, 32px);
+
+  /* Radii (crisp instrument bevels) */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 140ms var(--ease-out);
+  --t-med: 200ms var(--ease-out);
+}
+
+/* =====================================================================
+ * Dark Theme: Aqua (#8CEAEF) · Ultramarine (#2E4AD1) · Black (#090D16)
+ * ===================================================================== */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Core Brand Swatches */
+  --palette-a: #8ceaef;
+  --palette-b: #2e4ad1;
+  --palette-c: #090d16;
+
+  /* Atmospheric Gradient Surfaces */
+  --bg-canvas: #090d16;
+  --bg-shell-grad:
+    radial-gradient(960px 540px at 8% -6%, rgba(46, 74, 209, 0.24), transparent 62%),
+    radial-gradient(760px 460px at 94% 4%, rgba(140, 234, 239, 0.12), transparent 58%),
+    linear-gradient(160deg, #090d16 0%, #0d1530 48%, #090d16 100%);
+  --bg-topbar-grad: linear-gradient(90deg, #090d16 0%, #131f47 52%, #0d1d33 100%);
+  --bg-panel: rgba(13, 19, 34, 0.90);
+  --bg-panel-header-grad: linear-gradient(90deg, rgba(46, 74, 209, 0.14) 0%, rgba(13, 19, 34, 0.92) 60%, rgba(140, 234, 239, 0.08) 100%);
+  --bg-kpi-grad: linear-gradient(180deg, rgba(46, 74, 209, 0.11) 0%, rgba(9, 13, 22, 0.88) 100%);
+  --bg-surface: #121a2e;
+  --bg-elevated: #18233e;
+  --bg-screen: #070b14;
+  --bg-hover: #1b2848;
+  --bg-selected: rgba(46, 74, 209, 0.28);
+
+  /* Hairline Borders */
+  --border-subtle: rgba(140, 234, 239, 0.14);
+  --border-default: rgba(140, 234, 239, 0.24);
+  --border-strong: rgba(140, 234, 239, 0.45);
+
+  /* Text (>= 5.5:1 on #090d16 and #0d1322) */
+  --text-primary: #f0f6fc;
+  --text-secondary: #b6c8e4;
+  --text-muted: #849bc0;
+  --text-on-accent: #090d16;
+  --text-on-seg: #090d16;
+  --text-on-primary: #f4f9ff;
+
+  /* Accents & Interactive Gradients */
+  --accent: #8ceaef;
+  --accent-strong: #2e4ad1;
+  --accent-tint: rgba(140, 234, 239, 0.14);
+  --accent-border: rgba(140, 234, 239, 0.48);
+  --grad-seg-active: linear-gradient(135deg, #8ceaef 0%, #58cde9 100%);
+  --grad-btn-primary: linear-gradient(135deg, #2e4ad1 0%, #1e359e 100%);
+  --grad-btn-primary-hover: linear-gradient(135deg, #3b58e0 0%, #2641b8 100%);
+  --btn-primary-border: rgba(140, 234, 239, 0.55);
+  --grad-accent-bar: linear-gradient(90deg, #2e4ad1 0%, #50a4e8 55%, #8ceaef 100%);
+  --grad-sync: linear-gradient(90deg, rgba(46, 74, 209, 0.28) 0%, rgba(140, 234, 239, 0.14) 100%);
+
+  /* Semantic Status Tokens */
+  --status-ok: #8ceaef;
+  --status-ok-bg: rgba(140, 234, 239, 0.14);
+  --status-warn: #f59e0b;
+  --status-warn-text: #fcd34d;
+  --status-warn-bg: rgba(245, 158, 11, 0.15);
+  --status-crit: #f43f5e;
+  --status-crit-text: #fda4af;
+  --status-crit-bg: rgba(244, 63, 94, 0.16);
+  --status-info: #93b4ff;
+  --status-info-bg: rgba(46, 74, 209, 0.24);
+
+  /* Canvas Chart Graticule & Traces */
+  --plot-bg: #070b14;
+  --plot-bg-grad-top: #0b1224;
+  --plot-bg-grad-bot: #060911;
+  --plot-grid: #142038;
+  --plot-grid-major: #22355c;
+  --plot-axis: #8da6cc;
+  --trace-raw: #5a6f9c;
+  --trace-primary: #8ceaef;
+  --trace-secondary: #5c7cfa;
+  --trace-peak: #8ceaef;
+  --trace-floor: #425982;
+  --trace-crit: #fda4af;
+  --trace-area-top: rgba(140, 234, 239, 0.24);
+  --trace-area-bot: rgba(46, 74, 209, 0.04);
+
+  /* Shadows & Focus */
+  --shadow-toast: 0 8px 24px rgba(3, 6, 14, 0.65);
+  --focus-ring: 0 0 0 2px #090d16, 0 0 0 4px #8ceaef;
+}
+
+/* =====================================================================
+ * Light Theme: Butter (#F7D37B) · Raspberry (#CF386D) · Eggplant (#3D1C4F) · White (#FFFFFF)
+ * ===================================================================== */
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Core Brand Swatches */
+  --palette-a: #f7d37b;
+  --palette-b: #cf386d;
+  --palette-c: #3d1c4f;
+
+  /* Atmospheric Gradient Surfaces */
+  --bg-canvas: #ffffff;
+  --bg-shell-grad:
+    radial-gradient(940px 520px at 6% -4%, rgba(247, 211, 123, 0.36), transparent 62%),
+    radial-gradient(760px 460px at 96% 8%, rgba(207, 56, 109, 0.14), transparent 58%),
+    radial-gradient(840px 540px at 52% 105%, rgba(61, 28, 79, 0.09), transparent 60%),
+    linear-gradient(155deg, #ffffff 0%, #fff8ea 50%, #fdf1f5 100%);
+  --bg-topbar-grad: linear-gradient(90deg, #ffffff 0%, #fef4db 48%, #faeaf1 100%);
+  --bg-panel: rgba(255, 255, 255, 0.88);
+  --bg-panel-header-grad: linear-gradient(90deg, rgba(247, 211, 123, 0.24) 0%, rgba(255, 255, 255, 0.92) 58%, rgba(207, 56, 109, 0.09) 100%);
+  --bg-kpi-grad: linear-gradient(180deg, rgba(247, 211, 123, 0.16) 0%, rgba(255, 255, 255, 0.94) 100%);
+  --bg-surface: #ffffff;
+  --bg-elevated: #fcf4e4;
+  --bg-screen: #ffffff;
+  --bg-hover: #fbf0da;
+  --bg-selected: #fae8ef;
+
+  /* Hairline Borders */
+  --border-subtle: rgba(61, 28, 79, 0.14);
+  --border-default: rgba(61, 28, 79, 0.24);
+  --border-strong: rgba(207, 56, 109, 0.45);
+
+  /* Text (Eggplant-anchored, >= 5.5:1 on white / butter tint) */
+  --text-primary: #2a1137;
+  --text-secondary: #4e2b61;
+  --text-muted: #69497a;
+  --text-on-accent: #ffffff;
+  --text-on-seg: #ffffff;
+  --text-on-primary: #ffffff;
+
+  /* Accents & Interactive Gradients */
+  --accent: #cf386d;
+  --accent-strong: #3d1c4f;
+  --accent-tint: rgba(207, 56, 109, 0.11);
+  --accent-border: rgba(207, 56, 109, 0.45);
+  --grad-seg-active: linear-gradient(135deg, #b8295c 0%, #7d2258 58%, #3d1c4f 100%);
+  --grad-btn-primary: linear-gradient(135deg, #b8295c 0%, #742054 55%, #3d1c4f 100%);
+  --grad-btn-primary-hover: linear-gradient(135deg, #cf386d 0%, #86265e 55%, #4d2463 100%);
+  --btn-primary-border: #3d1c4f;
+  --grad-accent-bar: linear-gradient(90deg, #f7d37b 0%, #cf386d 52%, #3d1c4f 100%);
+  --grad-sync: linear-gradient(90deg, rgba(247, 211, 123, 0.34) 0%, rgba(207, 56, 109, 0.14) 100%);
+
+  /* Semantic Status Tokens */
+  --status-ok: #3d1c4f;
+  --status-ok-bg: rgba(61, 28, 79, 0.08);
+  --status-warn: #d97706;
+  --status-warn-text: #7c3504;
+  --status-warn-bg: rgba(247, 211, 123, 0.65);
+  --status-crit: #cf386d;
+  --status-crit-text: #9d1e4d;
+  --status-crit-bg: rgba(207, 56, 109, 0.13);
+  --status-info: #4b2361;
+  --status-info-bg: rgba(61, 28, 79, 0.10);
+
+  /* Canvas Chart Graticule & Traces */
+  --plot-bg: #ffffff;
+  --plot-bg-grad-top: #fffdf8;
+  --plot-bg-grad-bot: #ffffff;
+  --plot-grid: #efe6ec;
+  --plot-grid-major: #d6c5d8;
+  --plot-axis: #523363;
+  --trace-raw: #a38db0;
+  --trace-primary: #cf386d;
+  --trace-secondary: #3d1c4f;
+  --trace-peak: #3d1c4f;
+  --trace-floor: #9c86a8;
+  --trace-crit: #cf386d;
+  --trace-area-top: rgba(247, 211, 123, 0.44);
+  --trace-area-bot: rgba(207, 56, 109, 0.06);
+
+  /* Shadows & Focus */
+  --shadow-toast: 0 8px 24px rgba(61, 28, 79, 0.16);
+  --focus-ring: 0 0 0 2px #ffffff, 0 0 0 4px #cf386d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t-med: 0ms;
+  }
+}

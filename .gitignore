@@ -1,0 +1,25 @@
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.env
+
+# Local Antigravity & design tooling (kept on disk)
+.agent/
+.agents/
+.impeccable/
+
+# Runtime artifacts, captures, and logs
+uploads/
+*.pcap
+*.pcapng
+*.log
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
