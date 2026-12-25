@@ -6,18 +6,17 @@
 
 ## Screenshots
 
-### Dark Theme (Aqua · Ultramarine · Black)
+### Dark Theme (Navy · Cyan · Multi-Stop STFT Waterfall)
 ![Spectral NetGuard Dark Theme Dashboard](docs/media/dashboard-dark.png)
 
-### Light Theme (Butter · Raspberry · Eggplant · White)
+### Light Theme (White · Pine-Teal · Colorblind-Safe YlGnBu Waterfall)
 ![Spectral NetGuard Light Theme Dashboard](docs/media/dashboard-light.png)
 
 | C2 Beacon Inspection (`P-Score Factors` + Autocorrelation) | Butterworth DSP Filter Lab (`Bandpass O4`) |
 | --- | --- |
 | ![C2 Beacon Inspection](docs/media/c2-inspection.png) | ![Butterworth DSP Filter Lab](docs/media/dsp-filter-lab.png) |
-
-### PCAP Replay Scrubber (`sample_mixed_capture.pcap`)
-![PCAP Replay Scrubber](docs/media/pcap-replay.png)
+| **PCAP Replay Scrubber (`sample_mixed_capture.pcap`)** | **LIVE Mode Safety Latch (Armed Containment)** |
+| ![PCAP Replay Scrubber](docs/media/pcap-replay.png) | ![LIVE Mode Safety Latch](docs/media/live-safety-latch.png) |
 
 ## Key Capabilities
 
@@ -42,9 +41,11 @@
   - Strict whitelist rejecting loopback, link-local, multicast, unspecified, and discovered local host IPs (`HTTP 403`).
   - Blocked IPs are immediately dropped from live simulation and PCAP pipelines with full audit logging.
 - **Precision Instrument UI (`templates/index.html`, `static/`)**
-  - Dual gradient themes with WCAG AA contrast: **Dark** (Aqua `#8CEAEF` / Ultramarine `#2E4AD1` / Black `#090D16`) and **Light** (Butter `#F7D37B` / Raspberry `#CF386D` / Eggplant `#3D1C4F` / White `#FFFFFF`).
-  - Dynamic viewport-responsive layout (`clamp()`/`vw`/`vh` sizing, desktop viewport lock, stacked 2-column dock at `≤1100px`) verified across `1024×768` through `2560×1440`.
-  - High-DPI Canvas 2D charts: Time-Domain Waveform (Raw vs Filtered + zoom/crosshair), Frequency Spectrum (clickable peaks matching Flow Matrix), STFT Waterfall Spectrogram (theme-matched 256-entry LUT + dB colorbar), and Autocorrelation Lag plot.
+  - Dual hybrid themes with WCAG AA contrast: **Dark** (deep navy-slate matte surfaces, blue-gray hairlines, cyan/ice-blue traces, and multi-stop slate-teal → cyan → yellow → amber STFT waterfall) and **Light** (clean white surfaces, deep pine-teal chrome/traces, and colorblind-safe `YlGnBu` STFT waterfall).
+  - Compact workbench controls: keyboard-accessible segmented pills with sliding active indicators (`SIM / PCAP / LIVE`, `Welch PSD / Raw FFT / Lomb-Scargle`, replay speed `0.5×–5×`), status-dot dropdowns (`Scenario`, `Butterworth Response`), and stacked inline `Severity Mix` & `Band Occupancy` meters.
+  - Precision interaction polish: rolling `tabular-nums` KPI counters coalesced via `requestAnimationFrame`, single-pass border sweep strictly on new `CRITICAL` alerts, PCAP timeline scrubber with STFT anomaly ticks, `LIVE LOCKED` diagnostic banner, and **Slide-to-Confirm Safety Latch** (pointer drag + keyboard arm→confirm) for `LIVE` containment vs fast `SIMULATION` blocking.
+  - High-DPI Canvas 2D charts with live theme switching and `ResizeObserver` layouts: Time-Domain Waveform (Raw vs Filtered + zoom/crosshair), Frequency Spectrum (clickable peaks matching Flow Matrix), STFT Waterfall Spectrogram (256-entry LUT + dB colorbar), and Autocorrelation Lag plot.
+  - Calm flow-table actions: neutral gray-outlined `Block` buttons at rest on `Normal` rows, revealing crimson tint on hover/focus and on flagged `SYN Flood` / `C2 Beacon` / `Suspect` rows.
   - Zero external CDN dependencies; native Engine.IO v4 / Socket.IO v4 WebSocket client with HTTP polling fallback.
 
 ## Quick Start
@@ -82,7 +83,7 @@ spectral-netguard/
 ├── templates/index.html          # Edge-to-edge telemetry workbench
 ├── docs/media/                   # README screenshots and animated walkthrough GIF
 └── static/
-    ├── css/tokens.css            # Dark (Aqua/Ultramarine) & Light (Butter/Raspberry/Eggplant) tokens
+    ├── css/tokens.css            # Dark (Navy/Cyan) & Light (White/Pine-Teal) design tokens
     ├── css/style.css             # Precision instrument layout & responsive rules
     └── js/
         ├── charts.js             # High-DPI Canvas 2D Waveform, Spectrum, STFT, ACF charts
