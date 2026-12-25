@@ -17,59 +17,53 @@
 
   function readPalette() {
     return {
-      bg: cssVar("--plot-bg", "#070b14"),
-      bgGradTop: cssVar("--plot-bg-grad-top", "#0b1224"),
-      bgGradBot: cssVar("--plot-bg-grad-bot", "#060911"),
-      grid: cssVar("--plot-grid", "#142038"),
-      gridMajor: cssVar("--plot-grid-major", "#22355c"),
-      axis: cssVar("--plot-axis", "#8da6cc"),
-      text: cssVar("--text-primary", "#f0f6fc"),
-      muted: cssVar("--text-muted", "#849bc0"),
-      raw: cssVar("--trace-raw", "#5a6f9c"),
-      primary: cssVar("--trace-primary", "#8ceaef"),
-      secondary: cssVar("--trace-secondary", "#5c7cfa"),
-      peak: cssVar("--trace-peak", "#8ceaef"),
-      floor: cssVar("--trace-floor", "#425982"),
-      crit: cssVar("--trace-crit", "#fda4af"),
-      areaTop: cssVar("--trace-area-top", "rgba(140, 234, 239, 0.24)"),
-      areaBot: cssVar("--trace-area-bot", "rgba(46, 74, 209, 0.04)"),
+      bg: cssVar("--plot-bg", "#0b0e13"),
+      grid: cssVar("--plot-grid", "#19202b"),
+      gridMajor: cssVar("--plot-grid-major", "#263142"),
+      axis: cssVar("--plot-axis", "#8796ab"),
+      text: cssVar("--text-primary", "#e6edf3"),
+      muted: cssVar("--text-muted", "#8493a7"),
+      raw: cssVar("--trace-raw", "#5f6f85"),
+      primary: cssVar("--trace-primary", "#2dd4bf"),
+      secondary: cssVar("--trace-secondary", "#38bdf8"),
+      peak: cssVar("--trace-peak", "#f5b942"),
+      floor: cssVar("--trace-floor", "#475569"),
+      crit: cssVar("--trace-crit", "#ff6b70"),
+      area: cssVar("--trace-area", "rgba(45, 212, 191, 0.10)"),
       fontMono: cssVar("--font-mono", "Consolas, monospace"),
     };
   }
 
   function fillPlotBackdrop(ctx, w, h, p) {
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-    bgGrad.addColorStop(0, p.bgGradTop);
-    bgGrad.addColorStop(1, p.bgGradBot);
-    ctx.fillStyle = bgGrad;
+    ctx.fillStyle = p.bg;
     ctx.fillRect(0, 0, w, h);
   }
 
   function adaptiveAxisMetrics(width) {
     if (width < 380) return { fontSize: 9, xTicks: 4, yTicks: 3, padLeft: 42 };
-    if (width > 740) return { fontSize: 11, xTicks: 7, yTicks: 4, padLeft: 52 };
+    if (width > 740) return { fontSize: 11, xTicks: 6, yTicks: 4, padLeft: 52 };
     return { fontSize: 10, xTicks: 5, yTicks: 4, padLeft: 48 };
   }
 
-  // Perceptually graded LUT matching each theme's exact palette
-  // Dark:  Black (#090D16) -> Ultramarine (#2E4AD1) -> Aqua (#8CEAEF) -> Ice
-  // Light: White (#FFFFFF) -> Butter (#F7D37B) -> Raspberry (#CF386D) -> Eggplant (#3D1C4F)
+  // Scientific STFT LUTs:
+  // Dark:  Multi-stop slate-teal -> cyan -> amber/orange (preserved from ui-revamp)
+  // Light: Colorblind-safe cool sequential YlGnBu (ice-white -> seafoam -> teal-blue -> cobalt -> navy)
   function buildThermalLut(lightMode) {
     const stopsDark = [
-      [0.0, [9, 13, 22]],
-      [0.24, [27, 44, 122]],
-      [0.48, [46, 74, 209]],
-      [0.72, [69, 182, 232]],
-      [0.88, [140, 234, 239]],
-      [1.0, [239, 253, 254]],
+      [0.0, [11, 14, 19]],
+      [0.24, [15, 42, 54]],
+      [0.50, [20, 128, 124]],
+      [0.74, [45, 212, 191]],
+      [0.88, [229, 160, 13]],
+      [1.0, [252, 232, 184]],
     ];
     const stopsLight = [
-      [0.0, [255, 255, 255]],
-      [0.22, [251, 240, 207]],
-      [0.44, [247, 211, 123]],
-      [0.66, [228, 125, 114]],
-      [0.84, [207, 56, 109]],
-      [1.0, [61, 28, 79]],
+      [0.0, [247, 251, 255]],
+      [0.22, [208, 232, 242]],
+      [0.46, [127, 205, 187]],
+      [0.70, [44, 154, 183]],
+      [0.88, [29, 91, 158]],
+      [1.0, [10, 34, 78]],
     ];
     const stops = lightMode ? stopsLight : stopsDark;
     const lut = new Uint8ClampedArray(256 * 3);
@@ -269,6 +263,10 @@
         const span = Math.max(hi - lo, 1.0);
         yMin = lo < 0 ? lo - span * 0.08 : 0;
         yMax = hi + span * 0.12;
+        if (Math.abs(hi - lo) < 1e-6 && Math.abs(lo) < 1e-6) {
+          yMin = 0;
+          yMax = 4.0;
+        }
       }
 
       // Graticule
@@ -506,7 +504,7 @@
           if (yMax - yMin < 20) yMax = yMin + 20;
         } else {
           yMin = 0;
-          yMax = Math.max(0.5, Math.min(1.05, hi * 1.18));
+          yMax = hi > 0 ? Math.min(1.05, Math.max(0.04, hi * 1.25)) : 0.5;
         }
       }
 
@@ -567,7 +565,7 @@
           ctx.setLineDash([]);
         }
 
-        // Gradient area fill matching theme palette
+        // Subtle flat matte area tint (no decorative gradient wash)
         ctx.beginPath();
         for (let i = 0; i < freqs.length; i++) {
           const x = mapX(freqs[i]);
@@ -578,10 +576,7 @@
         ctx.lineTo(mapX(freqs[freqs.length - 1]), this.pad.top + ph);
         ctx.lineTo(mapX(freqs[0]), this.pad.top + ph);
         ctx.closePath();
-        const areaGrad = ctx.createLinearGradient(0, this.pad.top, 0, this.pad.top + ph);
-        areaGrad.addColorStop(0, p.areaTop);
-        areaGrad.addColorStop(1, p.areaBot);
-        ctx.fillStyle = areaGrad;
+        ctx.fillStyle = p.area;
         ctx.fill();
 
         // Main spectral trace
@@ -617,26 +612,31 @@
           if (idx < 2) {
             const label = `${pk.freq.toFixed(2)}Hz`;
             const tw = ctx.measureText(label).width;
-            const alignRight = px > this.pad.left + pw * 0.74;
-            const lx = alignRight ? px - 6 - tw : px + 6;
-            let ly = Math.max(this.pad.top + 11, py - 4);
-            const overlaps = placedLabels.some(
-              (b) => !(lx + tw + 6 < b.x1 || lx - 6 > b.x2 || ly < b.y1 - 13 || ly - 13 > b.y2)
-            );
-            if (overlaps) {
-              // Nudge downward below the marker if room, else skip crowded secondary text
-              const altY = Math.min(this.pad.top + ph - 4, py + 15);
-              const altOverlaps = placedLabels.some(
-                (b) => !(lx + tw + 6 < b.x1 || lx - 6 > b.x2 || altY < b.y1 - 13 || altY - 13 > b.y2)
+            const candidates = [
+              { x: px + 6, y: py - 5 },
+              { x: px - 6 - tw, y: py - 5 },
+              { x: px - tw / 2, y: py - 18 },
+              { x: px + 6, y: py - 18 },
+              { x: px - 6 - tw, y: py - 18 },
+            ];
+            let chosen = null;
+            for (const c of candidates) {
+              const cx = Math.max(this.pad.left + 2, Math.min(this.pad.left + pw - tw - 2, c.x));
+              const cy = Math.max(this.pad.top + 11, Math.min(this.pad.top + ph - 6, c.y));
+              const collides = placedLabels.some(
+                (b) => !(cx + tw + 6 < b.x1 || cx - 6 > b.x2 || cy < b.y1 - 12 || cy - 12 > b.y2)
               );
-              if (altOverlaps) return;
-              ly = altY;
+              if (!collides) {
+                chosen = { x: cx, y: cy };
+                break;
+              }
             }
-            placedLabels.push({ x1: lx, x2: lx + tw, y1: ly - 11, y2: ly });
+            if (!chosen) return;
+            placedLabels.push({ x1: chosen.x, x2: chosen.x + tw, y1: chosen.y - 11, y2: chosen.y });
             ctx.fillStyle = idx === 0 ? p.peak : p.text;
             ctx.textAlign = "left";
             ctx.textBaseline = "bottom";
-            ctx.fillText(label, lx, ly);
+            ctx.fillText(label, chosen.x, chosen.y);
           }
         });
 
@@ -729,8 +729,13 @@
         }
         if (!Number.isFinite(lo)) lo = -45;
         if (!Number.isFinite(hi)) hi = 5;
-        this._dbMax = Math.ceil(hi);
-        this._dbMin = Math.max(-75, Math.min(this._dbMax - 18, Math.floor(lo)));
+        if (hi <= -85) {
+          this._dbMin = -80;
+          this._dbMax = 0;
+        } else {
+          this._dbMax = Math.ceil(hi);
+          this._dbMin = Math.max(-75, Math.min(this._dbMax - 18, Math.floor(lo)));
+        }
         const span = Math.max(this._dbMax - this._dbMin, 1);
 
         this._offscreen.width = nT;
