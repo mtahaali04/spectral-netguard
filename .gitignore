@@ -23,3 +23,10 @@ uploads/
 Thumbs.db
 .vscode/
 .idea/
+
+# Benchmark raw captures, archives, and binary artifacts (keep README.md tracked)
+benchmarks/pcaps/*
+!benchmarks/pcaps/README.md
+benchmarks/pcaps/*.zip
+benchmarks/pcaps/*.bin
+*.cap
