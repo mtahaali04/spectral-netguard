@@ -46,8 +46,12 @@ def _jitter_tolerant_periodicity(timestamps: np.ndarray, fs: float = 10.0) -> di
     t0 = ts - float(ts[0])
     duration = float(t0[-1])
 
-    # 1. Rayleigh Z statistic on pure arrival times (mean = 1.0 for Poisson regardless of N)
-    freqs = np.linspace(0.08, 2.0, 200)
+    # 1. Rayleigh Z statistic on pure arrival times (two-zone grid resolves slow beacons down to 0.015 Hz)
+    r_f_min = 0.015 if duration >= 120.0 else (0.025 if duration >= 45.0 else 0.05)
+    freqs = np.concatenate([
+        np.linspace(r_f_min, 0.15, 90, endpoint=False),
+        np.linspace(0.15, 2.0, 170),
+    ])
     phase = (2.0 * math.pi * freqs)[:, None] * t0[None, :]
     c_sum = np.sum(np.cos(phase), axis=1)
     s_sum = np.sum(np.sin(phase), axis=1)
@@ -59,17 +63,20 @@ def _jitter_tolerant_periodicity(timestamps: np.ndarray, fs: float = 10.0) -> di
     if duration < 2.0:
         return {"rayleigh_z": rayleigh_z, "rayleigh_freq": rayleigh_freq, "env_entropy": 1.0, "env_acf_peak": 0.0}
 
-    # 2. Gaussian-smoothed arrival envelope over the flow's observed span
-    eff_fs = max(float(fs), 8.0)
+    # 2. Gaussian-smoothed arrival envelope over the flow's full observed span (supports 300s Macro)
     span = max(duration, 8.0)
-    n = min(1800, max(64, int(round(span * eff_fs)) + 1))
+    eff_fs = max(4.0, min(max(float(fs), 8.0), 2400.0 / max(span, 1.0)))
+    n = min(2400, max(64, int(round(span * eff_fs)) + 1))
     grid = np.zeros(n, dtype=np.float64)
     idx = np.clip(np.round(t0 * eff_fs).astype(np.int64), 0, n - 1)
     np.add.at(grid, idx, 1.0)
 
-    k_half = max(3, int(round(0.75 * eff_fs)))
+    iats = np.diff(t0)
+    med_iat = float(np.median(iats[iats > 1e-6])) if np.any(iats > 1e-6) else 1.0
+    sigma = min(1.5, max(0.25, 0.05 * med_iat))
+    k_half = max(3, int(round(3.0 * sigma * eff_fs)))
     kx = np.arange(-k_half, k_half + 1, dtype=np.float64) / eff_fs
-    ker = np.exp(-0.5 * (kx / 0.25) ** 2)
+    ker = np.exp(-0.5 * (kx / sigma) ** 2)
     ker /= float(np.sum(ker))
     env = np.convolve(grid, ker, mode="same")
     env = env - float(np.mean(env))
@@ -77,10 +84,10 @@ def _jitter_tolerant_periodicity(timestamps: np.ndarray, fs: float = 10.0) -> di
     if float(np.std(env)) < 1e-12:
         return {"rayleigh_z": rayleigh_z, "rayleigh_freq": rayleigh_freq, "env_entropy": 1.0, "env_acf_peak": 0.0}
 
-    # Low-band envelope spectral entropy ([0.05, 1.5] Hz)
+    # Low-band envelope spectral entropy ([r_f_min, 1.5] Hz)
     spec = np.abs(np.fft.rfft(env * np.hanning(n))) ** 2
     ef = np.fft.rfftfreq(n, d=1.0 / eff_fs)
-    mask = (ef >= 0.05) & (ef <= 1.5)
+    mask = (ef >= r_f_min) & (ef <= 1.5)
     if int(np.sum(mask)) >= 4:
         p = spec[mask]
         total = float(np.sum(p))
@@ -93,7 +100,7 @@ def _jitter_tolerant_periodicity(timestamps: np.ndarray, fs: float = 10.0) -> di
     else:
         env_entropy = 1.0
 
-    # Envelope autocorrelation secondary peak (lags 0.5s .. 12.0s after zero-crossing)
+    # Envelope autocorrelation secondary peak (up to 60s in Macro mode)
     n_fft = 1 << int(math.ceil(math.log2(max(2 * n, 16))))
     sp = np.fft.rfft(env, n=n_fft)
     acf = np.fft.irfft(sp * np.conj(sp), n=n_fft)[:n]
@@ -102,7 +109,8 @@ def _jitter_tolerant_periodicity(timestamps: np.ndarray, fs: float = 10.0) -> di
         acf = acf / denom
         zcross = np.where(acf[1:] <= 0.2)[0]
         min_i = max(5, int(zcross[0]) + 1 if zcross.size else 5)
-        max_i = min(n // 2, int(round(12.0 * eff_fs)))
+        max_lag_s = min(60.0, max(12.0, span * 0.55))
+        max_i = min(int(n * 0.75), int(round(max_lag_s * eff_fs)))
         env_acf_peak = float(max(0.0, np.max(acf[min_i:max_i]))) if max_i > min_i else 0.0
     else:
         env_acf_peak = 0.0

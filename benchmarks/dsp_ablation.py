@@ -59,6 +59,9 @@ FS = 10.0
 EXP1_WINDOW_SEC = 180.0
 EXP1_NPERSEG = 512
 EXP1_NOVERLAP = 384
+EXP1_MACRO_WINDOW_SEC = 300.0
+EXP1_MACRO_NPERSEG = 1024
+EXP1_MACRO_NOVERLAP = 768
 PERIODS_SEC = (5.0, 10.0, 30.0)
 JITTER_RATIOS = (0.00, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50)
 ESTIMATORS = ("fft", "welch", "lomb_scargle")
@@ -78,23 +81,23 @@ EXP2_SCENARIOS = (
 RESULTS_DIR = REPO_ROOT / "benchmarks" / "results"
 MEDIA_DIR = REPO_ROOT / "docs" / "media"
 
-# Spectral NetGuard Dark Navy-Slate / Cyan / Amber Palette
+# Spectral NetGuard "Phosphor Lab" Golden-Angle OKLCH Palette
 PALETTE = {
-    "fig_bg": "#090d16",
-    "ax_bg": "#0d1322",
-    "grid": "#1c2742",
-    "spine": "#27365a",
-    "text": "#f0f6fc",
-    "text_sec": "#b6c8e4",
-    "text_muted": "#849bc0",
-    "welch": "#8ceaef",
-    "lomb_scargle": "#5c7cfa",
-    "fft": "#f5b942",
-    "critical": "#ff6b70",
-    "gain": "#34d399",
-    "p5s": "#8ceaef",
-    "p10s": "#5c7cfa",
-    "p30s": "#f5b942",
+    "fig_bg": "#050908",
+    "ax_bg": "#0B1210",
+    "grid": "#1A2421",
+    "spine": "#242C2A",
+    "text": "#E6EBE8",
+    "text_sec": "#9CA6A2",
+    "text_muted": "#868E8B",
+    "welch": "#4ED79E",
+    "lomb_scargle": "#7FB3A0",
+    "fft": "#BB99F6",
+    "critical": "#F05653",
+    "gain": "#4ED79E",
+    "p5s": "#4ED79E",
+    "p10s": "#7FB3A0",
+    "p30s": "#BB99F6",
 }
 
 
@@ -120,7 +123,7 @@ def estimator_dsp_view(dsp_res: dict, method: str) -> dict:
         if fft_psd.size > 2:
             non_dc = fft_psd[1:]
             peak_idx = int(np.argmax(non_dc)) + 1
-            dom_freq = float(fft_f[peak_idx])
+            dom_freq = float(dsp_res["fft"].get("fundamental_freq", fft_f[peak_idx]))
             median_floor = max(float(np.median(non_dc)), 1e-12)
             fft_pmr_db = float(10.0 * math.log10(max(float(fft_psd[peak_idx]), 1e-12) / median_floor))
         else:
@@ -261,31 +264,32 @@ def _gen_hf_burst_packets(
 # Experiment 1: Jitter Sweep x Period x Estimator
 # ---------------------------------------------------------------------------
 def run_jitter_ablation() -> Tuple[List[dict], dict]:
-    print(f"[Exp 1] Jitter sweep: periods={PERIODS_SEC}, jitter={JITTER_RATIOS}, trials={N_TRIALS}")
-    cfg = DSPConfig(
-        fs=FS,
-        window_sec=EXP1_WINDOW_SEC,
-        nperseg=EXP1_NPERSEG,
-        noverlap=EXP1_NOVERLAP,
-        window_fn="hann",
-        detrend="linear",
-        filter_type="none",
-        spectrum_method="welch",
-    ).normalized()
-
+    print(f"[Exp 1] Jitter sweep: periods={PERIODS_SEC}, jitter={JITTER_RATIOS}, trials={N_TRIALS} (T=30s uses 300s Macro)")
     beacon_id = "10.20.4.18->185.220.101.42:443/TCP"
     start_ts = 1_700_000_000.0
-    end_ts = start_ts + EXP1_WINDOW_SEC
 
-    # Accumulate normal flow pool across trials (shared baseline across estimators)
-    # Using one realistic background pool per (period, jitter) trial guarantees
-    # identical background traffic for Raw FFT, Welch PSD, and Lomb-Scargle.
     rows: List[dict] = []
     normal_pool_scores: Dict[str, List[float]] = {m: [] for m in ESTIMATORS}
     normal_pool_counts = 0
 
     for period in PERIODS_SEC:
         f_true = 1.0 / period
+        is_macro = period >= 20.0
+        win_sec = EXP1_MACRO_WINDOW_SEC if is_macro else EXP1_WINDOW_SEC
+        nperseg = EXP1_MACRO_NPERSEG if is_macro else EXP1_NPERSEG
+        noverlap = EXP1_MACRO_NOVERLAP if is_macro else EXP1_NOVERLAP
+        cfg = DSPConfig(
+            fs=FS,
+            window_sec=win_sec,
+            nperseg=nperseg,
+            noverlap=noverlap,
+            window_fn="hann",
+            detrend="linear",
+            filter_type="none",
+            spectrum_method="welch",
+        ).normalized()
+        end_ts = start_ts + win_sec
+
         for jitter in JITTER_RATIOS:
             per_est: Dict[str, dict] = {
                 m: {
@@ -312,12 +316,12 @@ def run_jitter_ablation() -> Tuple[List[dict], dict]:
                 norm_gen = NormalTrafficGenerator(rate_hz=2.8, seed=trial_seed + 1)
                 norm_gen.reset(start_ts)
                 tracker.ingest_batch(norm_gen.generate_until(end_ts))
-                tracker.ingest_batch(_gen_bursty_human_packets(start_ts, EXP1_WINDOW_SEC, rng))
+                tracker.ingest_batch(_gen_bursty_human_packets(start_ts, win_sec, rng))
                 tracker.ingest_batch(
-                    _gen_beacon_packets(start_ts, EXP1_WINDOW_SEC, period, jitter, rng)
+                    _gen_beacon_packets(start_ts, win_sec, period, jitter, rng)
                 )
 
-                snaps = tracker.get_all_flow_snapshots(window_sec=EXP1_WINDOW_SEC, end_time=end_ts)
+                snaps = tracker.get_all_flow_snapshots(window_sec=win_sec, end_time=end_ts)
                 for snap in snaps:
                     is_beacon = snap["flow_id"] == beacon_id
                     if snap["packet_count"] < MIN_PACKETS_FOR_SCORING:
@@ -326,7 +330,7 @@ def run_jitter_ablation() -> Tuple[List[dict], dict]:
                         snap["timestamps"],
                         snap["sizes"],
                         fs=cfg.fs,
-                        window_sec=EXP1_WINDOW_SEC,
+                        window_sec=win_sec,
                         end_time=end_ts,
                         metric="count",
                     )
@@ -669,9 +673,9 @@ def plot_jitter_ablation(rows: List[dict], normal_summary: dict, out_path: Path)
     fig.text(
         0.065,
         0.923,
-        f"Deterministic simulation · seed={SEED} · {N_TRIALS} trials/cell · window={int(EXP1_WINDOW_SEC)}s · fs={int(FS)} Hz · Welch nperseg={EXP1_NPERSEG} · P_crit={int(P_SCORE_CRITICAL)}",
+        f"Cepstrum + Harmonic-Comb f0 · seed={SEED} · {N_TRIALS} trials/cell · 5s/10s: {int(EXP1_WINDOW_SEC)}s (nperseg={EXP1_NPERSEG}) · 30s: {int(EXP1_MACRO_WINDOW_SEC)}s Macro (nperseg={EXP1_MACRO_NPERSEG})",
         color=PALETTE["text_muted"],
-        fontsize=9.2,
+        fontsize=8.9,
     )
 
     def _series(period: float, est: str, key: str) -> Tuple[List[int], List[float]]:
@@ -713,13 +717,13 @@ def plot_jitter_ablation(rows: List[dict], normal_summary: dict, out_path: Path)
         _, ey10 = _series(10.0, est, "median_freq_rel_error")
         ax2.plot(jx, np.array(ey5) * 100.0, color=color, linestyle=ls, marker=mk, markersize=4.8, linewidth=1.9, label=f"{label} (T=5s)")
         ax2.plot(jx, np.array(ey10) * 100.0, color=color, linestyle=ls, marker=mk, markersize=3.8, linewidth=1.2, alpha=0.55, label=f"{label} (T=10s)")
-    # Annotate T=30s median error and Dirac-comb harmonic aliasing honestly
+    # Annotate T=30s median error in Macro 300s mode
     err30_w = _series(30.0, "welch", "median_freq_rel_error")[1][0] * 100.0
     err30_ls = _series(30.0, "lomb_scargle", "median_freq_rel_error")[1][0] * 100.0
     ax2.text(
         0.02, 0.96,
-        f"0% jitter: Dirac-comb harmonics up to Nyquist (5 Hz)\nT=30s @0%: Welch {err30_w:.0f}% · LS {err30_ls:.0f}% (bounds: 0.05/0.08 Hz)",
-        transform=ax2.transAxes, fontsize=7.3, color=PALETTE["text_muted"], va="top",
+        f"Power Cepstrum + Comb f0 (Macro 300s for T=30s)\nT=30s @0%: Welch {err30_w:.1f}% · LS {err30_ls:.1f}% err",
+        transform=ax2.transAxes, fontsize=7.4, color=PALETTE["text_muted"], va="top",
         bbox=dict(boxstyle="round,pad=0.35", facecolor=PALETTE["fig_bg"], edgecolor=PALETTE["spine"], alpha=0.94),
     )
     ax2.set_title("Median Dominant Freq Error (|f_det − f_true| / f_true)", fontsize=10.8, fontweight="bold", loc="left", pad=8, color=PALETTE["text"])
@@ -901,9 +905,22 @@ def plot_filter_ablation(rows: List[dict], out_path: Path) -> None:
 # Entry Point
 # ---------------------------------------------------------------------------
 def main() -> None:
-    t0 = time.perf_counter()
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    json_path = RESULTS_DIR / "dsp_ablation.json"
+    jitter_png = MEDIA_DIR / "bench-jitter-ablation.png"
+    filter_png = MEDIA_DIR / "bench-filter-ablation.png"
+
+    if "--replot-only" in sys.argv:
+        payload = json.loads(json_path.read_text(encoding="utf-8"))
+        plot_jitter_ablation(payload["jitter_sweep"], payload["normal_baseline_summary"], jitter_png)
+        plot_filter_ablation(payload["filter_ablation"], filter_png)
+        print("Re-plotted charts from existing benchmarks/results/dsp_ablation.json:")
+        print(f"  Chart: {jitter_png.relative_to(REPO_ROOT)}")
+        print(f"  Chart: {filter_png.relative_to(REPO_ROOT)}")
+        return
+
+    t0 = time.perf_counter()
 
     jitter_rows, normal_summary = run_jitter_ablation()
     filter_rows = run_filter_ablation()
@@ -941,6 +958,9 @@ def main() -> None:
                 "window_sec": EXP1_WINDOW_SEC,
                 "nperseg": EXP1_NPERSEG,
                 "noverlap": EXP1_NOVERLAP,
+                "macro_window_sec": EXP1_MACRO_WINDOW_SEC,
+                "macro_nperseg": EXP1_MACRO_NPERSEG,
+                "macro_noverlap": EXP1_MACRO_NOVERLAP,
                 "periods_sec": list(PERIODS_SEC),
                 "jitter_ratios": list(JITTER_RATIOS),
                 "estimators": list(ESTIMATORS),

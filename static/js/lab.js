@@ -245,7 +245,7 @@
   /* -------------------------------------------------------------------
    * DSP Filter Lab & Precision PCAP Replay Scrubber
    * ------------------------------------------------------------------- */
-  function initLab({ apiPost, onDspApplied, onPcapUpdated, toast }) {
+  function initLab({ apiPost, onDspApplied, onPcapUpdated, onFilterPreview, toast }) {
     const els = {
       methodGroup: document.querySelector('[data-seg-group="method"]'),
       speedGroup: document.querySelector('[data-seg-group="speed"]'),
@@ -336,7 +336,7 @@
       }
       return {
         fs: Math.max(2, Math.min(50, Number(els.fsInput.value) || 10)),
-        window_sec: Math.max(10, Math.min(180, Number(els.winSecInput.value) || 60)),
+        window_sec: Math.max(10, Math.min(300, Number(els.winSecInput.value) || 60)),
         window_fn: els.windowFn.value,
         detrend: els.detrend.value,
         spectrum_method: activeMethod,
@@ -375,21 +375,47 @@
       }
     }
 
-    els.filterType.addEventListener("change", syncFilterVisibility);
-    els.fsInput.addEventListener("input", syncFilterVisibility);
+    function emitFilterPreview() {
+      if (!onFilterPreview) return;
+      const ft = els.filterType.value;
+      if (ft === "none") {
+        onFilterPreview(null);
+      } else {
+        onFilterPreview({
+          filter_type: ft,
+          low_cut: Number(els.lowCutRange.value),
+          high_cut: Number(els.highCutRange.value),
+          filter_order: Number(els.filterOrder.value) || 4,
+        });
+      }
+    }
+
+    els.filterType.addEventListener("change", () => {
+      syncFilterVisibility();
+      emitFilterPreview();
+    });
+    els.filterOrder.addEventListener("change", emitFilterPreview);
+    els.fsInput.addEventListener("input", () => {
+      syncFilterVisibility();
+      emitFilterPreview();
+    });
     els.lowCutRange.addEventListener("input", () => {
       els.lowCutVal.textContent = `${Number(els.lowCutRange.value).toFixed(2)} Hz`;
+      emitFilterPreview();
     });
     els.highCutRange.addEventListener("input", () => {
       els.highCutVal.textContent = `${Number(els.highCutRange.value).toFixed(2)} Hz`;
+      emitFilterPreview();
     });
 
     els.applyBtn.addEventListener("click", () => {
+      if (onFilterPreview) onFilterPreview(null);
       submitDsp();
       toast("DSP pipeline updated.", "success");
     });
 
     els.resetBtn.addEventListener("click", () => {
+      if (onFilterPreview) onFilterPreview(null);
       applyToControls(DEFAULT_DSP);
       submitDsp(DEFAULT_DSP);
       toast("DSP settings reset to defaults.", "success");
@@ -550,6 +576,7 @@
       applyToControls,
       syncPcapState,
       syncPcapTicks,
+      submitDsp,
       repositionAll() {
         methodSeg.reposition();
         speedSeg.reposition();

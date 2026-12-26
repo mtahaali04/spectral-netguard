@@ -1,63 +1,21 @@
-/* Spectral NetGuard — Three-Layer Semantic Design Token System
- * Layer 1: Primitive palette swatches
- * Layer 2: Semantic tokens (Dark matte carbon/graphite default + Light drafting slate)
- * Layer 3: Component tokens
+/* Spectral NetGuard — Golden-Angle OKLCH 4-Color Design Token System
+ * Dark ("Phosphor Lab"): Optical-glass graphite (175°) · Phosphor Emerald (162°)
+ *                        Spectral Violet (300°) · Signal Vermilion (25°)
+ * Light ("Vellum Lab"):  Archival drafting vellum (90°) · Deep Emerald (162°)
+ *                        Royal Violet (300°) · Signal Vermilion (25°)
  *
- * Strict semantic color rule:
- *   - Nominal / chrome / active traces: neutral slate + cool cyan/teal
- *   - Elevated peaks / suspect / warning: muted amber
- *   - Active anomalies / C2 beacons / SYN floods / destructive actions: crimson
- *
- * All foreground/background pairs meet WCAG AA (>= 4.5:1).
+ * Golden-Angle (±137.5°): 162° + 137.5° ≈ 300°, 162° - 137.5° ≈ 25°
+ * Golden-Ratio Area Balance: ~61.8% neutral / ~23.6% primary / ~14.6% accent
+ * All foreground/background pairs pass WCAG 2.2 AA (>= 4.5:1 text, >= 3:1 UI)
+ * and all accent tokens are verified in sRGB gamut (zero clipping).
  */
 
 :root {
-  /* Layer 1: Primitives — Neutral Dark Carbon / Graphite */
-  --p-carbon-950: #0b0e13;
-  --p-carbon-900: #0d1117;
-  --p-carbon-850: #14181f;
-  --p-carbon-800: #1b202a;
-  --p-carbon-750: #222936;
-  --p-carbon-700: #242b36;
-  --p-carbon-600: #313b4a;
-  --p-carbon-500: #475569;
-
-  /* Layer 1: Primitives — Neutral Light Slate */
-  --p-slate-0: #ffffff;
-  --p-slate-50: #f8f9fb;
-  --p-slate-100: #f1f4f8;
-  --p-slate-150: #eef1f5;
-  --p-slate-200: #e7ecf2;
-  --p-slate-300: #d8dee7;
-  --p-slate-400: #c1cad6;
-  --p-slate-500: #95a2b4;
-  --p-slate-600: #566478;
-  --p-slate-700: #3e4c5e;
-  --p-slate-900: #111827;
-
-  /* Layer 1: Primitives — Signal Hues */
-  --p-cyan-300: #2dd4bf;
-  --p-teal-500: #14b8a6;
-  --p-teal-700: #0f766e;
-  --p-teal-800: #115e59;
-  --p-emerald-400: #34d399;
-  --p-green-700: #166534;
-  --p-sky-400: #38bdf8;
-  --p-sky-700: #0369a1;
-  --p-amber-400: #f5b942;
-  --p-amber-500: #e5a00d;
-  --p-amber-700: #b45309;
-  --p-amber-800: #853d06;
-  --p-crimson-400: #ff6b70;
-  --p-crimson-500: #e5484d;
-  --p-crimson-700: #c81e3a;
-  --p-crimson-800: #9f1239;
-
   /* Typography */
   --font-sans: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", Menlo, Monaco, "Liberation Mono", monospace;
 
-  /* Fluid Type Scale (clamped for crisp Operate-mode legibility across 1024px–2560px) */
+  /* Fluid Type Scale (clamped across 1024px–2560px) */
   --text-2xs: clamp(0.65625rem, 0.62rem + 0.06vw, 0.703125rem);
   --text-xs: clamp(0.71875rem, 0.68rem + 0.07vw, 0.765625rem);
   --text-sm: clamp(0.78125rem, 0.74rem + 0.08vw, 0.84375rem);
@@ -83,7 +41,7 @@
   --pad-y: clamp(5px, 0.55vh, 9px);
   --ctrl-h: clamp(26px, 2.65vh, 30px);
 
-  /* Radii (tight instrument geometry) */
+  /* Tight Instrument Radii */
   --radius-xs: 2px;
   --radius-sm: 4px;
   --radius-md: 6px;
@@ -95,159 +53,188 @@
 }
 
 /* =====================================================================
- * Layer 2 & 3: Dark Mode (Restored v1.0-baseline Navy/Cyan Chrome)
+ * Dark Mode — "Phosphor Lab" (175° / 162° / 300° / 25° OKLCH)
  * ===================================================================== */
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Layered Matte Deep Navy-Slate Surfaces */
-  --bg-canvas: #090d16;
-  --bg-panel: #0d1322;
-  --bg-surface: #121a2e;
-  --bg-elevated: #18233e;
-  --bg-screen: #070b14;
-  --bg-hover: #1b2848;
-  --bg-selected: rgba(46, 74, 209, 0.24);
+  /* Optical-Glass Graphite Neutrals (175°) */
+  --bg-canvas: oklch(0.135 0.009 175);
+  --bg-panel: oklch(0.155 0.010 175);
+  --bg-surface: oklch(0.175 0.011 175);
+  --bg-elevated: oklch(0.215 0.012 175);
+  --bg-screen: oklch(0.120 0.009 175);
+  --bg-hover: oklch(0.238 0.014 175);
+  --bg-selected: oklch(0.49 0.104 162 / 0.22);
 
-  /* Crisp Blue-Gray Hairline Borders */
-  --border-subtle: #1c2742;
-  --border-default: #27365a;
-  --border-strong: #3c5282;
+  /* Hairline Borders (175°) */
+  --border-subtle: oklch(0.285 0.013 175);
+  --border-default: oklch(0.345 0.015 175);
+  --border-strong: oklch(0.445 0.017 175);
 
-  /* Text (>= 4.5:1 on #090d16 / #0d1322 / #121a2e) */
-  --text-primary: #f0f6fc;
-  --text-secondary: #b6c8e4;
-  --text-muted: #849bc0;
-  --text-on-accent: #090d16;
-  --text-on-primary: #f4f9ff;
+  /* Typography Contrast (>= 5.22:1 on surface/elevated) */
+  --text-primary: oklch(0.935 0.006 165);
+  --text-secondary: oklch(0.715 0.012 170);
+  --text-muted: oklch(0.640 0.011 170);
+  --text-on-accent: oklch(0.135 0.009 175);
+  --text-on-primary: #ffffff;
 
-  /* Cool Cyan / Ice-Blue Chrome & Toned-Down Primary Button */
-  --accent: #8ceaef;
-  --accent-solid: #38bdf8;
-  --accent-btn: #233b96;
-  --accent-btn-hover: #2c49b5;
-  --accent-btn-border: rgba(140, 234, 239, 0.36);
-  --accent-tint: rgba(140, 234, 239, 0.13);
-  --accent-border: rgba(140, 234, 239, 0.42);
+  /* Golden-Angle Core Signal Tokens (in-gamut sRGB verified) */
+  --accent-primary: oklch(0.79 0.145 162);
+  --accent-fill: oklch(0.49 0.104 162);
+  --accent-harmonic: oklch(0.75 0.135 300);
+  --accent-critical: oklch(0.66 0.19 25);
+  --status-normal: var(--accent-primary);
 
-  /* Strict Semantic Alert States */
-  --status-ok: #8ceaef;
-  --status-ok-solid: #34d399;
-  --status-ok-bg: rgba(140, 234, 239, 0.13);
-  --status-warn: #e5a00d;
-  --status-warn-text: #fcd34d;
-  --status-warn-bg: rgba(229, 160, 13, 0.15);
-  --status-crit: #e5484d;
-  --status-crit-text: #ff6b70;
-  --status-crit-bg: rgba(229, 72, 77, 0.15);
-  --status-info: #93b4ff;
-  --status-info-bg: rgba(46, 74, 209, 0.24);
+  /* Semantic Aliases */
+  --accent: var(--accent-primary);
+  --accent-solid: var(--accent-primary);
+  --accent-btn: var(--accent-fill);
+  --accent-btn-hover: oklch(0.54 0.114 162);
+  --accent-btn-border: oklch(0.79 0.145 162 / 0.42);
+  --accent-tint: oklch(0.79 0.145 162 / 0.13);
+  --accent-border: oklch(0.79 0.145 162 / 0.45);
 
-  /* Component Tokens — Segmented Pill, Dropdown, Latch, Meters */
-  --seg-track-bg: #070b14;
-  --seg-pill-bg: #18233e;
-  --seg-pill-border: rgba(140, 234, 239, 0.38);
-  --seg-active-text: #8ceaef;
-  --dropdown-bg: #121a2e;
-  --dropdown-shadow: 0 10px 28px rgba(3, 6, 14, 0.65);
-  --band-low: #8ceaef;
-  --band-mid: #5c7cfa;
-  --band-high: #e5a00d;
-  --latch-track-bg: #1d141b;
-  --latch-border: rgba(229, 72, 77, 0.48);
-  --latch-fill: rgba(229, 72, 77, 0.24);
-  --sweep-color: rgba(229, 72, 77, 0.95);
+  --status-ok: var(--accent-primary);
+  --status-ok-solid: var(--accent-primary);
+  --status-ok-bg: oklch(0.79 0.145 162 / 0.12);
+  --status-warn: var(--accent-harmonic);
+  --status-warn-text: oklch(0.81 0.125 300);
+  --status-warn-bg: oklch(0.75 0.135 300 / 0.15);
+  --status-crit: var(--accent-critical);
+  --status-crit-text: oklch(0.73 0.175 25);
+  --status-crit-bg: oklch(0.66 0.19 25 / 0.16);
+  --status-info: var(--accent-primary);
+  --status-info-bg: oklch(0.49 0.104 162 / 0.22);
 
-  /* Plot & Canvas Tokens (Cyan / Ice-Blue Line Traces) */
-  --plot-bg: #070b14;
-  --plot-grid: #142038;
-  --plot-grid-major: #22355c;
-  --plot-axis: #8da6cc;
-  --trace-raw: #5a6f9c;
-  --trace-primary: #8ceaef;
-  --trace-secondary: #5c7cfa;
-  --trace-peak: #f5b942;
-  --trace-floor: #425982;
-  --trace-crit: #ff6b70;
-  --trace-area: rgba(140, 234, 239, 0.09);
+  /* Component Tokens */
+  --seg-track-bg: var(--bg-screen);
+  --seg-pill-bg: var(--bg-elevated);
+  --seg-pill-border: oklch(0.79 0.145 162 / 0.42);
+  --seg-active-text: var(--accent-primary);
+  --dropdown-bg: var(--bg-surface);
+  --dropdown-shadow: 0 10px 28px rgba(2, 6, 5, 0.72);
+  --band-low: var(--accent-primary);
+  --band-mid: oklch(0.56 0.08 175);
+  --band-high: var(--accent-harmonic);
+  --latch-track-bg: oklch(0.195 0.030 25);
+  --latch-border: oklch(0.66 0.19 25 / 0.48);
+  --latch-fill: oklch(0.66 0.19 25 / 0.24);
+  --sweep-color: oklch(0.66 0.19 25 / 0.95);
+
+  /* Canvas Plot Tokens */
+  --plot-bg: oklch(0.120 0.009 175);
+  --plot-grid: oklch(0.215 0.012 175);
+  --plot-grid-major: oklch(0.315 0.015 175);
+  --plot-axis: oklch(0.695 0.012 170);
+  --trace-raw: oklch(0.50 0.014 175);
+  --trace-primary: var(--accent-primary);
+  --trace-secondary: oklch(0.68 0.095 170);
+  --trace-peak: var(--accent-harmonic);
+  --trace-floor: oklch(0.46 0.014 175);
+  --trace-crit: var(--accent-critical);
+  --trace-area: oklch(0.79 0.145 162 / 0.10);
+  --trace-comb: oklch(0.75 0.135 300 / 0.68);
+  --trace-band-flag: oklch(0.75 0.135 300 / 0.16);
+  --preview-passband: oklch(0.79 0.145 162 / 0.13);
+  --preview-stopband: oklch(0.09 0.008 175 / 0.56);
 
   /* Elevation & Focus */
-  --shadow-toast: 0 8px 24px rgba(3, 6, 14, 0.65);
-  --focus-ring: 0 0 0 2px #090d16, 0 0 0 4px #8ceaef;
+  --shadow-toast: 0 8px 24px rgba(2, 6, 5, 0.72);
+  --focus-ring: 0 0 0 2px var(--bg-canvas), 0 0 0 4px var(--accent-primary);
 }
 
 /* =====================================================================
- * Layer 2 & 3: Light Mode (Clean Drafting Slate)
+ * Light Mode — "Vellum Lab" (90° / 162° / 300° / 25° OKLCH)
  * ===================================================================== */
 [data-theme="light"] {
   color-scheme: light;
 
-  --bg-canvas: var(--p-slate-150);
-  --bg-panel: var(--p-slate-50);
-  --bg-surface: var(--p-slate-0);
-  --bg-elevated: var(--p-slate-100);
-  --bg-screen: var(--p-slate-0);
-  --bg-hover: var(--p-slate-200);
-  --bg-selected: #e2f3f1;
+  /* Warm Archival Drafting Vellum Neutrals (90° paper / 175° ink) */
+  --bg-canvas: oklch(0.962 0.008 90);
+  --bg-panel: oklch(0.976 0.006 90);
+  --bg-surface: oklch(0.990 0.004 90);
+  --bg-elevated: oklch(0.932 0.010 90);
+  --bg-screen: oklch(0.994 0.003 90);
+  --bg-hover: oklch(0.910 0.012 90);
+  --bg-selected: oklch(0.45 0.095 162 / 0.12);
 
-  --border-subtle: var(--p-slate-300);
-  --border-default: var(--p-slate-400);
-  --border-strong: var(--p-slate-500);
+  /* Hairline Borders (90°) */
+  --border-subtle: oklch(0.855 0.012 90);
+  --border-default: oklch(0.775 0.014 90);
+  --border-strong: oklch(0.665 0.016 90);
 
-  --text-primary: var(--p-slate-900);
-  --text-secondary: var(--p-slate-700);
-  --text-muted: var(--p-slate-600);
+  /* Typography Contrast (>= 6.18:1 on surface/elevated) */
+  --text-primary: oklch(0.205 0.014 175);
+  --text-secondary: oklch(0.445 0.014 175);
+  --text-muted: oklch(0.445 0.014 175);
   --text-on-accent: #ffffff;
   --text-on-primary: #ffffff;
 
-  --accent: var(--p-teal-700);
-  --accent-solid: var(--p-teal-700);
-  --accent-btn: var(--p-teal-700);
-  --accent-btn-hover: var(--p-teal-800);
-  --accent-tint: rgba(15, 118, 110, 0.10);
-  --accent-border: rgba(15, 118, 110, 0.42);
+  /* Golden-Angle Core Signal Tokens (in-gamut sRGB verified) */
+  --accent-primary: oklch(0.45 0.095 162);
+  --accent-fill: oklch(0.44 0.093 162);
+  --accent-harmonic: oklch(0.47 0.165 300);
+  --accent-critical: oklch(0.51 0.195 25);
+  --status-normal: var(--accent-primary);
 
-  --status-ok: var(--p-green-700);
-  --status-ok-solid: #16a34a;
-  --status-ok-bg: rgba(21, 128, 61, 0.10);
-  --status-warn: var(--p-amber-700);
-  --status-warn-text: var(--p-amber-800);
-  --status-warn-bg: rgba(180, 83, 9, 0.12);
-  --status-crit: var(--p-crimson-700);
-  --status-crit-text: var(--p-crimson-800);
-  --status-crit-bg: rgba(200, 30, 58, 0.10);
-  --status-info: var(--p-sky-700);
-  --status-info-bg: rgba(3, 105, 161, 0.10);
+  /* Semantic Aliases */
+  --accent: var(--accent-primary);
+  --accent-solid: var(--accent-primary);
+  --accent-btn: var(--accent-fill);
+  --accent-btn-hover: oklch(0.39 0.082 162);
+  --accent-btn-border: oklch(0.39 0.082 162);
+  --accent-tint: oklch(0.45 0.095 162 / 0.11);
+  --accent-border: oklch(0.45 0.095 162 / 0.42);
 
-  --seg-track-bg: var(--p-slate-200);
-  --seg-pill-bg: var(--p-slate-0);
-  --seg-pill-border: rgba(15, 118, 110, 0.36);
-  --seg-active-text: var(--p-teal-800);
-  --dropdown-bg: var(--p-slate-0);
-  --dropdown-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
-  --band-low: var(--p-teal-700);
-  --band-mid: var(--p-sky-700);
-  --band-high: var(--p-amber-700);
-  --latch-track-bg: #fcf1f3;
-  --latch-border: rgba(200, 30, 58, 0.45);
-  --latch-fill: rgba(200, 30, 58, 0.16);
-  --sweep-color: rgba(200, 30, 58, 0.90);
+  --status-ok: var(--accent-primary);
+  --status-ok-solid: var(--accent-primary);
+  --status-ok-bg: oklch(0.45 0.095 162 / 0.10);
+  --status-warn: var(--accent-harmonic);
+  --status-warn-text: oklch(0.42 0.155 300);
+  --status-warn-bg: oklch(0.47 0.165 300 / 0.11);
+  --status-crit: var(--accent-critical);
+  --status-crit-text: oklch(0.46 0.185 25);
+  --status-crit-bg: oklch(0.51 0.195 25 / 0.10);
+  --status-info: var(--accent-primary);
+  --status-info-bg: oklch(0.45 0.095 162 / 0.11);
 
-  --plot-bg: var(--p-slate-0);
-  --plot-grid: #e8edf3;
-  --plot-grid-major: #cbd5e1;
-  --plot-axis: #475569;
-  --trace-raw: #94a3b8;
-  --trace-primary: var(--p-teal-700);
-  --trace-secondary: var(--p-sky-700);
-  --trace-peak: var(--p-amber-700);
-  --trace-floor: #94a3b8;
-  --trace-crit: var(--p-crimson-700);
-  --trace-area: rgba(15, 118, 110, 0.08);
+  /* Component Tokens */
+  --seg-track-bg: var(--bg-elevated);
+  --seg-pill-bg: var(--bg-surface);
+  --seg-pill-border: oklch(0.45 0.095 162 / 0.36);
+  --seg-active-text: var(--accent-primary);
+  --dropdown-bg: var(--bg-surface);
+  --dropdown-shadow: 0 10px 26px rgba(16, 25, 23, 0.14);
+  --band-low: var(--accent-primary);
+  --band-mid: oklch(0.50 0.07 175);
+  --band-high: var(--accent-harmonic);
+  --latch-track-bg: oklch(0.958 0.018 25);
+  --latch-border: oklch(0.51 0.195 25 / 0.45);
+  --latch-fill: oklch(0.51 0.195 25 / 0.16);
+  --sweep-color: oklch(0.51 0.195 25 / 0.90);
 
-  --shadow-toast: 0 8px 24px rgba(15, 23, 42, 0.14);
-  --focus-ring: 0 0 0 2px #f8f9fb, 0 0 0 4px #0f766e;
+  /* Canvas Plot Tokens */
+  --plot-bg: oklch(0.990 0.004 90);
+  --plot-grid: oklch(0.918 0.008 90);
+  --plot-grid-major: oklch(0.830 0.012 90);
+  --plot-axis: oklch(0.415 0.014 175);
+  --trace-raw: oklch(0.675 0.012 90);
+  --trace-primary: var(--accent-primary);
+  --trace-secondary: oklch(0.50 0.07 175);
+  --trace-peak: var(--accent-harmonic);
+  --trace-floor: oklch(0.63 0.012 90);
+  --trace-crit: var(--accent-critical);
+  --trace-area: oklch(0.45 0.095 162 / 0.09);
+  --trace-comb: oklch(0.47 0.165 300 / 0.72);
+  --trace-band-flag: oklch(0.47 0.165 300 / 0.13);
+  --preview-passband: oklch(0.45 0.095 162 / 0.12);
+  --preview-stopband: oklch(0.875 0.010 90 / 0.50);
+
+  /* Elevation & Focus */
+  --shadow-toast: 0 8px 24px rgba(16, 25, 23, 0.14);
+  --focus-ring: 0 0 0 2px var(--bg-canvas), 0 0 0 4px var(--accent-primary);
 }
 
 @media (prefers-reduced-motion: reduce) {

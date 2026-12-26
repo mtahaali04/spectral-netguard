@@ -138,3 +138,43 @@ def test_c2_manual_shift_changes_interval():
     new_interval = c2.trigger_shift()
     assert abs(new_interval - 5.0) < 1e-6
     assert c2.shifted is True
+
+
+def test_slow_30s_beacon_detected_in_macro_300s_mode():
+    tracker = FlowTracker()
+    start = 5000.0
+    window_sec = 300.0
+    end = start + window_sec
+
+    norm = NormalTrafficGenerator(rate_hz=2.0, seed=17)
+    norm.reset(start)
+    tracker.ingest_batch(norm.generate_until(end))
+
+    # 30s period (0.0333 Hz), 10% jitter beacon
+    import random
+    rng = random.Random(31)
+    t = start + 1.0
+    while t <= end:
+        tracker.ingest(PacketEvent(t, "10.20.4.18", "185.220.101.42", rng.randint(50000, 62000), 443, "TCP", 150, TCP_PSH | TCP_ACK, "sim"))
+        t += 30.0 + rng.uniform(-0.10, 0.10) * 30.0
+
+    snap = tracker.get_flow_snapshot("10.20.4.18->185.220.101.42:443/TCP", window_sec=window_sec, end_time=end)
+    assert snap is not None and snap["packet_count"] >= 9
+    cfg = DSPConfig(fs=10.0, window_sec=window_sec, spectrum_method="welch")
+    _, sig = resample_series(snap["timestamps"], snap["sizes"], fs=cfg.fs, window_sec=window_sec, end_time=end)
+    dsp = analyze_signal(sig, fs=cfg.fs, event_times=snap["timestamps"], event_values=snap["sizes"], config=cfg, include_stft=False)
+    sc = score_flow(snap, dsp)
+
+    assert sc["p_score"] >= 68.0
+    assert sc["classification"] == "C2_BEACON"
+    assert abs(dsp["dominant_freq"] - (1.0 / 30.0)) <= 0.012
+    assert abs(dsp["autocorr"]["peak_lag"] - 30.0) <= 4.0
+
+    # Normal Poisson flows stay well below warning threshold
+    for s in tracker.get_all_flow_snapshots(window_sec=window_sec, end_time=end):
+        if s["dst_ip"] == "185.220.101.42" or s["packet_count"] < 6:
+            continue
+        _, nsig = resample_series(s["timestamps"], s["sizes"], fs=cfg.fs, window_sec=window_sec, end_time=end)
+        ndsp = analyze_signal(nsig, fs=cfg.fs, event_times=s["timestamps"], event_values=s["sizes"], config=cfg, include_stft=False)
+        nsc = score_flow(s, ndsp)
+        assert nsc["p_score"] < 50.0

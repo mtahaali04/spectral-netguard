@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Spectral NetGuard — CCN &amp; DSP Anomaly Workbench</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238CEAEF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2.5 4 6v5.5c0 4.9 3.4 9.1 8 10 4.6-.9 8-5.1 8-10V6l-8-3.5z'/%3E%3Cpolyline points='6.5 12 9.5 12 11 8.5 13 15.5 14.5 12 17.5 12'/%3E%3C/svg%3E" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234ED79E' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2.5 4 6v5.5c0 4.9 3.4 9.1 8 10 4.6-.9 8-5.1 8-10V6l-8-3.5z'/%3E%3Cpolyline points='6.5 12 9.5 12 11 8.5 13 15.5 14.5 12 17.5 12'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
   </head>
@@ -278,7 +278,14 @@
                 <h2 class="panel-title">STFT Waterfall Spectrogram</h2>
                 <span class="panel-meta" id="waterfallMeta">Time × Frequency · dB/Hz</span>
               </div>
-              <span class="panel-meta" id="c2Indicator">C2 Sim: 2.0s (0.50 Hz)</span>
+              <div class="panel-actions">
+                <div class="segmented segmented-xs" role="radiogroup" aria-label="Analysis window scale" data-seg-group="windowScale">
+                  <span class="seg-indicator" aria-hidden="true"></span>
+                  <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-window="60">60s</button>
+                  <button type="button" class="seg-btn" role="radio" aria-checked="false" data-window="300">300s</button>
+                </div>
+                <span class="panel-meta" id="c2Indicator">C2 Sim: 2.0s (0.50 Hz)</span>
+              </div>
             </div>
             <div class="canvas-wrap waterfall-wrap" id="waterfallWrap">
               <canvas id="waterfallCanvas" aria-label="Short-time Fourier transform waterfall spectrogram"></canvas>
@@ -376,7 +383,7 @@
                   </div>
                   <div class="field">
                     <label for="winSecInput">Window (sec)</label>
-                    <input type="number" id="winSecInput" class="input-ctrl mono" min="10" max="180" step="5" value="60" />
+                    <input type="number" id="winSecInput" class="input-ctrl mono" min="10" max="300" step="10" value="60" />
                   </div>
                 </div>
 
@@ -441,11 +448,15 @@
 
               <div class="dock-section">
                 <h3 class="dock-section-title">
-                  <span>Autocorrelation</span>
+                  <div class="segmented segmented-xs" role="radiogroup" aria-label="Lag or quefrency view" data-seg-group="lagView">
+                    <span class="seg-indicator" aria-hidden="true"></span>
+                    <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-lagview="acf">ACF</button>
+                    <button type="button" class="seg-btn" role="radio" aria-checked="false" data-lagview="cepstrum">Cepstrum</button>
+                  </div>
                   <span class="panel-meta" id="acfPeakLabel">τ* = 0.00s (0.00)</span>
                 </h3>
                 <div class="canvas-wrap acf-wrap" id="acfWrap">
-                  <canvas id="acfCanvas" aria-label="Autocorrelation lag chart"></canvas>
+                  <canvas id="acfCanvas" aria-label="Autocorrelation lag and power cepstrum chart"></canvas>
                 </div>
               </div>
 

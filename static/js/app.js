@@ -34,11 +34,16 @@
     latchArmed: false,
     latchArmTimer: null,
     latchPending: false,
+    lagViewMode: "acf",
+    lastCepstrum: null,
+    lastAutocorr: null,
   };
 
   const $ = (id) => document.getElementById(id);
   const dom = {
     modeGroup: document.querySelector('[data-seg-group="mode"]'),
+    windowScaleGroup: document.querySelector('[data-seg-group="windowScale"]'),
+    lagViewGroup: document.querySelector('[data-seg-group="lagView"]'),
     simControls: $("simControls"),
     scenarioSelect: $("scenarioSelect"),
     scenarioDropdown: $("scenarioDropdown"),
@@ -243,8 +248,14 @@
     return state.mode === "live" || !dryRun;
   }
 
-  // Charts
-  const waveChart = new window.SpectralCharts.WaveformChart($("waveformCanvas"), $("waveformTooltip"));
+  // Charts with synchronized magnetic crosshair (Waveform <-> Waterfall)
+  let waveChart;
+  let waterfallChart;
+  waveChart = new window.SpectralCharts.WaveformChart(
+    $("waveformCanvas"),
+    $("waveformTooltip"),
+    (relSec) => { if (waterfallChart) waterfallChart.setSyncedTime(relSec); }
+  );
   const specChart = new window.SpectralCharts.SpectrumChart(
     $("spectrumCanvas"),
     $("spectrumTooltip"),
@@ -255,7 +266,11 @@
       toast(`Highlighting flows near ${clickedFreq.toFixed(2)} Hz (±0.09 Hz).`, "info");
     }
   );
-  const waterfallChart = new window.SpectralCharts.WaterfallChart($("waterfallCanvas"), $("waterfallTooltip"));
+  waterfallChart = new window.SpectralCharts.WaterfallChart(
+    $("waterfallCanvas"),
+    $("waterfallTooltip"),
+    (relSec) => { if (waveChart) waveChart.setSyncedTime(relSec); }
+  );
   const acfChart = new window.SpectralCharts.AutocorrChart($("acfCanvas"));
 
   $("waveZoomIn").addEventListener("click", () => waveChart.zoomIn());
@@ -274,8 +289,38 @@
     waterfallChart.render();
     acfChart.render();
     modeSeg.reposition();
+    windowScaleSeg.reposition();
+    lagViewSeg.reposition();
     lab.repositionAll();
   }
+
+  // Inline 60s | 300s Window Scale Segmented Pill (STFT Header)
+  const windowScaleSeg = window.SpectralUI.createSegmentedController(dom.windowScaleGroup, (btn) => {
+    const winSec = Number(btn.dataset.window) || 60;
+    lab.submitDsp({ window_sec: winSec });
+    toast(`Analysis window set to ${winSec}s (${winSec >= 240 ? "Macro" : "Micro"}).`, "info");
+  });
+
+  function updateLagHeaderLabel() {
+    if (state.lagViewMode === "cepstrum") {
+      const c = state.lastCepstrum;
+      dom.acfPeakLabel.textContent = c && c.peak_period_sec > 0
+        ? `T0 = ${c.peak_period_sec.toFixed(2)}s (${c.peak_freq_hz.toFixed(2)} Hz)`
+        : "T0 = —";
+    } else {
+      const a = state.lastAutocorr;
+      dom.acfPeakLabel.textContent = a
+        ? `τ* = ${a.peak_lag.toFixed(2)}s (${a.peak_val.toFixed(2)})`
+        : "τ* = 0.00s (0.00)";
+    }
+  }
+
+  // Inline ACF | Cepstrum Segmented Toggle (bottom-right dock card)
+  const lagViewSeg = window.SpectralUI.createSegmentedController(dom.lagViewGroup, (btn) => {
+    state.lagViewMode = btn.dataset.lagview === "cepstrum" ? "cepstrum" : "acf";
+    acfChart.setMode(state.lagViewMode);
+    updateLagHeaderLabel();
+  });
 
   // BoardUI Mode Segmented Control & Scenario Status-Dot Dropdown
   const modeSeg = window.SpectralUI.createSegmentedController(dom.modeGroup, async (btn) => {
@@ -297,7 +342,13 @@
   const lab = window.SpectralLab.initLab({
     apiPost,
     toast,
+    onFilterPreview: (previewCfg) => {
+      specChart.setFilterPreview(previewCfg);
+    },
     onDspApplied: (res) => {
+      if (res.dsp_config) {
+        windowScaleSeg.sync((b) => Number(b.dataset.window) === Number(res.dsp_config.window_sec));
+      }
       if (res.analysis && state.latestFrame) {
         state.latestFrame.analysis = res.analysis;
         state.latestFrame.dsp_config = res.dsp_config;
@@ -325,7 +376,7 @@
       dom.connLabel.textContent = "Paused";
     } else if (state.wsConnected) {
       dom.connPill.classList.add("live");
-      dom.connLabel.textContent = state.mode === "pcap" ? "PCAP" : state.mode === "live" ? "LIVE" : "Live";
+      dom.connLabel.textContent = "Stream";
     } else {
       dom.connPill.classList.add("paused");
       dom.connLabel.textContent = "HTTP Poll";
@@ -342,6 +393,7 @@
     if (target === "lab") {
       window.requestAnimationFrame(() => {
         acfChart.render();
+        lagViewSeg.reposition();
         lab.repositionAll();
       });
     }
@@ -497,10 +549,24 @@
     });
     specChart.setData(dsp);
     waterfallChart.setData(dsp.stft);
-    acfChart.setData(dsp.autocorr);
+    state.lastAutocorr = dsp.autocorr || null;
+    state.lastCepstrum = dsp.cepstrum || null;
+    acfChart.setCepstrum(state.lastCepstrum);
+    acfChart.setData(state.lastAutocorr);
+    updateLagHeaderLabel();
 
-    if (dsp.autocorr) {
-      dom.acfPeakLabel.textContent = `τ* = ${dsp.autocorr.peak_lag.toFixed(2)}s (${dsp.autocorr.peak_val.toFixed(2)})`;
+    if (dspCfg) {
+      windowScaleSeg.sync((b) => Number(b.dataset.window) === Number(dspCfg.window_sec));
+    }
+
+    // Highlight selected flow's dominant frequency band & harmonic comb across Spectrum + Waterfall
+    if (analysis.scope === "flow" && analysis.score) {
+      const flagged = analysis.score.severity === "critical" || analysis.score.severity === "warning";
+      specChart.setSelectedFlowFreq(dsp.dominant_freq, flagged);
+      waterfallChart.setHighlightFreq(dsp.dominant_freq, flagged);
+    } else {
+      specChart.setSelectedFlowFreq(null, false);
+      waterfallChart.setHighlightFreq(null, false);
     }
 
     if (analysis.scope === "flow" && analysis.score && analysis.score.factors) {

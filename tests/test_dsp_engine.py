@@ -158,3 +158,28 @@ def test_autocorrelation_and_analyze_signal():
     assert abs(res["dominant_freq"] - 0.5) <= 0.08
     assert res["stft"] is not None
     assert len(res["peaks"]) >= 1
+    assert "cepstrum" in res
+    assert "harmonics" in res
+
+
+def test_cepstrum_and_harmonic_comb_recover_zero_jitter_fundamental():
+    fs = 10.0
+    window_sec = 180.0
+    n = int(round(fs * window_sec))
+    for period_sec in (2.0, 5.0):
+        f_true = 1.0 / period_sec
+        ev_t = np.arange(0.2, window_sec, period_sec)
+        ev_v = np.full_like(ev_t, 150.0)
+        sig = np.zeros(n, dtype=np.float64)
+        idx = np.clip(np.round(ev_t * fs).astype(np.int64), 0, n - 1)
+        np.add.at(sig, idx, 1.0)
+
+        for method in ("welch", "fft", "lomb_scargle"):
+            cfg = DSPConfig(fs=fs, window_sec=window_sec, nperseg=512, noverlap=384, spectrum_method=method)
+            res = analyze_signal(sig, fs=fs, event_times=ev_t, event_values=ev_v, config=cfg, include_stft=False)
+            assert abs(res["dominant_freq"] - f_true) / f_true <= 0.06, (
+                f"method={method} T={period_sec}s got f0={res['dominant_freq']} expected {f_true}"
+            )
+            assert abs(res["cepstrum"]["peak_period_sec"] - period_sec) / period_sec <= 0.08
+            assert len(res["harmonics"]) >= 3
+            assert abs(res["harmonics"][0] - f_true) / f_true <= 0.06
