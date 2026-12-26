@@ -6,13 +6,13 @@
 
 ## Screenshots
 
-### Dark Theme (Navy · Cyan · Multi-Stop STFT Waterfall)
+### Dark Theme — Phosphor Lab (Graphite · Emerald `162°` · Violet `300°` · Vermilion `25°`)
 ![Spectral NetGuard Dark Theme Dashboard](docs/media/dashboard-dark.png)
 
-### Light Theme (White · Pine-Teal · Colorblind-Safe YlGnBu Waterfall)
+### Light Theme — Vellum Lab (Archival Vellum · Emerald `162°` · Royal Violet `300°` · Vermilion `25°`)
 ![Spectral NetGuard Light Theme Dashboard](docs/media/dashboard-light.png)
 
-| C2 Beacon Inspection (`P-Score Factors` + Autocorrelation) | Butterworth DSP Filter Lab (`Bandpass O4`) |
+| C2 Beacon Inspection (Harmonic Comb + `Cepstrum` Tab) | Butterworth DSP Filter Lab (Live Passband Preview + Crosshair) |
 | --- | --- |
 | ![C2 Beacon Inspection](docs/media/c2-inspection.png) | ![Butterworth DSP Filter Lab](docs/media/dsp-filter-lab.png) |
 | **PCAP Replay Scrubber (`sample_mixed_capture.pcap`)** | **LIVE Mode Safety Latch (Armed Containment)** |
@@ -41,11 +41,11 @@
   - Strict whitelist rejecting loopback, link-local, multicast, unspecified, and discovered local host IPs (`HTTP 403`).
   - Blocked IPs are immediately dropped from live simulation and PCAP pipelines with full audit logging.
 - **Precision Instrument UI (`templates/index.html`, `static/`)**
-  - Dual hybrid themes with WCAG AA contrast: **Dark** (deep navy-slate matte surfaces, blue-gray hairlines, cyan/ice-blue traces, and multi-stop slate-teal → cyan → yellow → amber STFT waterfall) and **Light** (clean white surfaces, deep pine-teal chrome/traces, and colorblind-safe `YlGnBu` STFT waterfall).
-  - Compact workbench controls: keyboard-accessible segmented pills with sliding active indicators (`SIM / PCAP / LIVE`, `Welch PSD / Raw FFT / Lomb-Scargle`, replay speed `0.5×–5×`), status-dot dropdowns (`Scenario`, `Butterworth Response`), and stacked inline `Severity Mix` & `Band Occupancy` meters.
+  - **Golden-Angle OKLCH 4-color system** (`61.8% / 23.6% / 14.6%`, WCAG 2.2 AA verified & sRGB in-gamut): **Phosphor Lab (Dark)** (optical-glass graphite `175°`, Phosphor Emerald `162°`, Spectral Violet `300°`, Signal Vermilion `25°`, obsidian→pine→emerald→violet STFT waterfall) and **Vellum Lab (Light)** (warm archival vellum `90°`, deep emerald `162°`, royal violet `300°`, vermilion `25°`, vellum→sage→emerald→violet STFT waterfall).
+  - **Interactive RF overlays (zero card bloat):** harmonic comb overlay (`f0..5f0` + `T=1/f0` pill) on peak hover or flagged flow selection, inline **`ACF | Cepstrum`** view toggle in the dock, live client-side **Butterworth passband preview** (`|H(f)|²` contour + shaded stopbands before clicking `Apply DSP`), **synchronized magnetic crosshair** across Waveform and STFT Waterfall, and inline **`60s | 300s`** Micro/Macro window scale toggle.
+  - Compact workbench controls: keyboard-accessible segmented pills with sliding active indicators (`SIM / PCAP / LIVE`, `Welch PSD / Raw FFT / Lomb-Scargle`, replay speed `0.5×–5×`), status-dot dropdowns (`Scenario`, `Butterworth Response`), honest `Stream` / `HTTP Poll` / `Paused` status badge, and stacked inline `Severity Mix` & `Band Occupancy` meters.
   - Precision interaction polish: rolling `tabular-nums` KPI counters coalesced via `requestAnimationFrame`, single-pass border sweep strictly on new `CRITICAL` alerts, PCAP timeline scrubber with STFT anomaly ticks, `LIVE LOCKED` diagnostic banner, and **Slide-to-Confirm Safety Latch** (pointer drag + keyboard arm→confirm) for `LIVE` containment vs fast `SIMULATION` blocking.
-  - High-DPI Canvas 2D charts with live theme switching and `ResizeObserver` layouts: Time-Domain Waveform (Raw vs Filtered + zoom/crosshair), Frequency Spectrum (clickable peaks matching Flow Matrix), STFT Waterfall Spectrogram (256-entry LUT + dB colorbar), and Autocorrelation Lag plot.
-  - Calm flow-table actions: neutral gray-outlined `Block` buttons at rest on `Normal` rows, revealing crimson tint on hover/focus and on flagged `SYN Flood` / `C2 Beacon` / `Suspect` rows.
+  - Calm flow-table actions: neutral-tinted `Normal` badges with a `162°` indicator dot, neutral-outlined `Block` buttons at rest on `Normal` rows (vermilion only on hover/focus and flagged threat rows).
   - Zero external CDN dependencies; native Engine.IO v4 / Socket.IO v4 WebSocket client with HTTP polling fallback.
 
 ## Quick Start
@@ -58,6 +58,73 @@ python app.py
 Open `http://127.0.0.1:5000`. The simulator starts automatically in the `combined` scenario (normal Poisson HTTPS/DNS traffic + correlated jittered C2 beacons + SYN flood burst) with 36 seconds of pre-warmed history.
 
 > **Note:** On environments without `scipy`, `scikit-learn`, or `scapy`, all DSP, DBSCAN clustering, PCAP/PCAPNG replay, and simulation features still run cleanly using built-in NumPy/stdlib implementations.
+
+## DSP Ablation & Empirical Benchmarks
+
+Reproducible deterministic experiments (`benchmarks/dsp_ablation.py`, fixed `seed=42`, `20` trials/cell) run directly against Spectral NetGuard's `core/` modules (`requirements-bench.txt` adds plotting-only `matplotlib`/`Pillow` without bloating `requirements.txt`). Raw outputs are written to `benchmarks/results/dsp_ablation.csv` and `benchmarks/results/dsp_ablation.json`.
+
+### 1. Jitter Sweep, Cepstrum Fundamental Recovery & Dual-Scale Macro Mode (`5s/10s: 180s` · `30s: 300s Macro`)
+![DSP Jitter Sweep and Estimator Ablation](docs/media/bench-jitter-ablation.png)
+
+**Before vs. After Upgrading to Power Cepstrum + Harmonic-Comb `f0` + Dual-Scale `300s` Macro Window:**
+
+| Period (`f_true`) | Case | Estimator | Median Freq Err (Before → After) | Recall @ Crit `P≥68` (Before → After) | Mean `P` (Before → After) |
+| --- | --- | --- | --- | --- | --- |
+| `5.0s` (`0.20 Hz`) | `0%` jitter | Raw FFT | `600.0% → 0.0%` | `100.0% → 100.0%` | `100.0 → 100.0` |
+| `5.0s` (`0.20 Hz`) | `0%` jitter | Welch PSD | `1999.6% → 2.4%` | `100.0% → 100.0%` | `100.0 → 100.0` |
+| `5.0s` (`0.20 Hz`) | `0%` jitter | Lomb-Scargle | `899.8% → 13.4%` | `100.0% → 100.0%` | `100.0 → 100.0` |
+| `10.0s` (`0.10 Hz`) | `0%` jitter | Raw FFT | `900.0% → 0.0%` | `100.0% → 100.0%` | `100.0 → 100.0` |
+| `10.0s` (`0.10 Hz`) | `0%` jitter | Welch PSD | `2400.0% → 2.3%` | `100.0% → 100.0%` | `100.0 → 100.0` |
+| `10.0s` (`0.10 Hz`) | `0%` jitter | Lomb-Scargle | `3199.3% → 20.8%` | `100.0% → 100.0%` | `100.0 → 100.0` |
+| `10.0s` (`0.10 Hz`) | `15%` jitter | Welch PSD | `2.3% → 2.3%` | `10.0% → 100.0%` | `61.3 → 86.0` |
+| `10.0s` (`0.10 Hz`) | `20%` jitter | Welch PSD | `2.3% → 2.3%` | `0.0% → 80.0%` | `49.3 → 74.6` |
+| `30.0s` (`0.033 Hz`) | `0%` jitter | Welch PSD | `7400.0% → 12.1%` | `0.0% → 100.0%` | `43.6 → 87.5` |
+| `30.0s` (`0.033 Hz`) | `0%` jitter | Lomb-Scargle | `8470.5% → 522.5%`† | `0.0% → 100.0%` | `45.7 → 88.0` |
+| `30.0s` (`0.033 Hz`) | `10%` jitter | Welch PSD | `17.3% → 14.7%` | `0.0% → 100.0%` | `40.1 → 84.5` |
+| `30.0s` (`0.033 Hz`) | `15%` jitter | Welch PSD | `17.3% → 12.1%` | `0.0% → 95.0%` | `40.0 → 78.7` |
+| `30.0s` (`0.033 Hz`) | `20%` jitter | Welch PSD | `17.3% → 2580.7%`† | `0.0% → 85.0%` | `40.0 → 72.4` |
+
+**Background / Normal Flow False-Positive Rate (`n=8,640` Poisson + log-normal bursty flow evaluations per estimator):**
+
+| Estimator | Mean `P-Score` (Before → After) | p95 `P-Score` | Max `P-Score` | FPR @ Warning (`P≥50`) | FPR @ Critical (`P≥68`) |
+| --- | --- | --- | --- | --- | --- |
+| Raw FFT | `12.53 → 12.93` | `16.20` | `27.70` | `0.00%` | `0.00%` |
+| Welch PSD | `2.05 → 3.00` | `8.90` | `25.00` | `0.00%` | `0.00%` |
+| Lomb-Scargle | `10.19 → 10.93` | `14.60` | `25.00` | `0.00%` | `0.00%` |
+
+### 2. Butterworth Bandpass Filter Ablation (`T=2.0s`, `20%` jitter, `0.08–1.50 Hz O4`)
+![Butterworth Bandpass Filter Ablation](docs/media/bench-filter-ablation.png)
+
+| Scenario (`T=2.0s`) | Peak vs. Full-Spec Median (OFF → ON) | Freq Recovery ±15% (OFF → ON) | Signal-Path `P` (OFF → ON) | Multiplexed `P` (OFF → ON) |
+| --- | --- | --- | --- | --- |
+| `clean_control` | `7.5 → 57.4 dB` (`+49.9 dB`) | `100.0% → 95.0%` | `47.8 → 87.4` | `85.9 → 97.6` |
+| `low_freq_drift` | `7.8 → 57.6 dB` (`+49.8 dB`) | `0.0% → 90.0%` | `85.0 → 88.6` | `100.0 → 98.6` |
+| `high_freq_bursts` | `-3.0 → 47.2 dB` (`+50.2 dB`) | `0.0% → 65.0%` | `88.5 → 76.3`‡ | `46.5 → 43.7` |
+| `combined_drift_and_bursts` | `-3.4 → 46.7 dB` (`+50.1 dB`) | `0.0% → 45.0%` | `80.7 → 75.4`‡ | `43.1 → 44.2` |
+
+### Honest Engineering Takeaways
+- **Power Cepstrum + harmonic-comb recovery:** Adding `irfft(log(|FFT|² + ε))` and harmonic-comb scoring eliminates the 0%-jitter Dirac-comb trap on `5s`/`10s` beacons (`600–2400% → 0.0–2.4%` error on FFT/Welch) and lifts `high_freq_bursts` frequency recovery from `40% → 65%` (`25% → 45%` under combined drift + bursts).
+- **†Remaining `T=30s` frequency-estimate caveats:** Macro `300s` mode with lowered Rayleigh Z/Lomb-Scargle bounds (`0.015 Hz`) and a `60s` ACF cap restores `T=30s` critical recall from `0.0% → 85–100%` (`0–20%` jitter). However, Lomb-Scargle `0%`-jitter median error remains `522.5%` (high harmonics remain near unity on the linear grid), and Welch at `T=30s, j=20%` reports `2580.7%` median error when ~half of trials fall off the cepstrum comb bonus.
+- **‡Out-of-band rejection vs. in-band SNR & burst inflation:** `beacon_band_snr_db` compares beacon-band peak power (`f_true ± 0.08 Hz`) against the **full-spectrum (`0–5 Hz`) non-DC Welch median**. Because the `0.08–1.50 Hz` passband occupies ~28% of bins and ~72% sit in the attenuated stopband, the `~+49.8` to `+50.2 dB` jump (including `+49.9 dB` on `clean_control`) measures **out-of-band stopband rejection**, not pure in-band SNR gain. Without filtering, strong `3.1 / 4.2 Hz` tones inflate `PMR` and depress `spectral_entropy`, producing a *higher* raw `Signal-Path P` (`88.5`) on the wrong frequency (`0%` recovery).
+- **Synthetic baseline caveat:** `0.00%` FPR across `8,640` synthetic Poisson/bursty flows does **not** model real-world benign periodic traffic (NTP, OS telemetry, DNS keepalives); real-PCAP validation is required before quoting production FPR.
+
+### 3. Real-World PCAP Evaluation (*Pending Real Captures*)
+No real-world `.pcap`/`.pcapng` files are checked into `benchmarks/pcaps/` yet, so **no real-world Precision/Recall/F1 claims are reported here**. The evaluation harness (`benchmarks/eval_pcap.py`) has been verified with `--self-test` (`SYNTHETIC_SANITY_CHECK` only) and supports both Malware-Traffic-Analysis JSON manifests and Stratosphere CTU-13 `.binetflow` CSV labels:
+
+```bash
+# Optional plotting/analysis dependencies (keeps runtime requirements.txt slim)
+python -m pip install -r requirements-bench.txt
+
+# Re-run deterministic DSP ablation
+python benchmarks/dsp_ablation.py
+
+# Validate harness with temporary synthetic fixture (no real PCAP needed)
+python benchmarks/eval_pcap.py --self-test
+
+# Run on a real capture (drop files in gitignored benchmarks/pcaps/)
+python benchmarks/eval_pcap.py --pcap benchmarks/pcaps/<file>.pcap --labels benchmarks/pcaps/<labels>.json --out benchmarks/results/
+python benchmarks/eval_pcap.py --pcap benchmarks/pcaps/<file>.pcap --labels benchmarks/pcaps/<file>.binetflow --label-format binetflow --out benchmarks/results/
+```
 
 ## Architecture
 
@@ -79,11 +146,18 @@ spectral-netguard/
 ├── tests/
 │   ├── test_dsp_engine.py        # Synthetic signal verification for all DSP primitives
 │   ├── test_flow_and_scorer.py   # Flow tracking, SYN flood, jittered C2 vs Poisson, DBSCAN
-│   └── test_api.py               # REST, PCAP upload/demo, containment, SocketIO tests
+│   ├── test_api.py               # REST, PCAP upload/demo, containment, SocketIO tests
+│   └── test_benchmarks.py        # Evaluation harness labelers, metrics & self-test
+├── benchmarks/
+│   ├── dsp_ablation.py           # Deterministic jitter, estimator & Butterworth ablation
+│   ├── eval_pcap.py              # Real-world PCAP evaluation CLI (JSON / CTU-13 binetflow)
+│   ├── pcaps/README.md           # Drop directory layout (captures/zips/bins gitignored)
+│   └── results/                  # Ablation CSV/JSON and evaluation artifacts
+├── requirements-bench.txt        # Optional plotting dependencies (matplotlib, Pillow)
 ├── templates/index.html          # Edge-to-edge telemetry workbench
 ├── docs/media/                   # README screenshots and animated walkthrough GIF
 └── static/
-    ├── css/tokens.css            # Dark (Navy/Cyan) & Light (White/Pine-Teal) design tokens
+    ├── css/tokens.css            # Phosphor Lab (Dark) & Vellum Lab (Light) OKLCH tokens
     ├── css/style.css             # Precision instrument layout & responsive rules
     └── js/
         ├── charts.js             # High-DPI Canvas 2D Waveform, Spectrum, STFT, ACF charts

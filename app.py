@@ -254,6 +254,8 @@ class NetGuardRuntime:
                     "pmr_db": 0.0,
                     "lomb_scargle": {"peak_power": 0.0, "dominant_freq": 0.0, "pmr": 1.0},
                     "autocorr": {"peak_lag": 0.0, "peak_val": 0.0},
+                    "cepstrum": {"quefrency_sec": [], "values": [], "peak_period_sec": 0.0, "peak_freq_hz": 0.0, "peak_val": 0.0, "peak_z": 0.0},
+                    "harmonics": [],
                 }
 
             sc = score_flow(

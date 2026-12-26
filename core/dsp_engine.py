@@ -26,6 +26,7 @@ from config import (
     DEFAULT_SPECTRUM_METHOD,
     DEFAULT_WINDOW_FN,
     DEFAULT_WINDOW_SEC,
+    MAX_WINDOW_SEC,
     STFT_NOVERLAP,
     STFT_NPERSEG,
 )
@@ -64,18 +65,18 @@ class DSPConfig:
     def normalized(self) -> "DSPConfig":
         fs = float(np.clip(self.fs, 2.0, 50.0))
         nyq = fs / 2.0
-        window_sec = float(np.clip(self.window_sec, 10.0, 180.0))
+        window_sec = float(np.clip(self.window_sec, 10.0, MAX_WINDOW_SEC))
         window_fn = self.window_fn if self.window_fn in VALID_WINDOWS else DEFAULT_WINDOW_FN
         detrend = self.detrend if self.detrend in VALID_DETRENDS else DEFAULT_DETREND
         spectrum_method = self.spectrum_method if self.spectrum_method in VALID_METHODS else DEFAULT_SPECTRUM_METHOD
         filter_type = self.filter_type if self.filter_type in VALID_FILTERS else DEFAULT_FILTER_TYPE
-        low_cut = float(np.clip(self.low_cut, 0.02, nyq * 0.90))
+        low_cut = float(np.clip(self.low_cut, 0.01, nyq * 0.90))
         high_cut = float(np.clip(self.high_cut, 0.05, nyq * 0.96))
         if filter_type in ("bandpass", "bandstop") and low_cut >= high_cut:
             high_cut = min(nyq * 0.96, low_cut + max(0.1, nyq * 0.08))
-            low_cut = max(0.02, min(low_cut, high_cut - 0.05))
+            low_cut = max(0.01, min(low_cut, high_cut - 0.05))
         filter_order = int(np.clip(self.filter_order, 1, 6))
-        nperseg = int(np.clip(self.nperseg, 32, 512))
+        nperseg = int(np.clip(self.nperseg, 32, 1024))
         noverlap = int(np.clip(self.noverlap, 0, nperseg - 1))
         stft_nperseg = int(np.clip(self.stft_nperseg, 16, 256))
         stft_noverlap = int(np.clip(self.stft_noverlap, 0, stft_nperseg - 1))
@@ -584,7 +585,213 @@ def compute_spectral_entropy(psd: np.ndarray) -> float:
     return float(np.clip(h / h_max, 0.0, 1.0))
 
 
-def compute_autocorrelation(x: np.ndarray, fs: float, max_lag_sec: float = 12.0) -> dict:
+def compute_power_cepstrum(
+    x: np.ndarray,
+    fs: float,
+    max_quefrency_sec: Optional[float] = None,
+    window: str = "hann",
+    detrend: str = "linear",
+) -> dict:
+    """Compute real Power Cepstrum irfft(log(|FFT|^2 + eps)) to expose fundamental periods.
+
+    Harmonic combs (such as 0%-jitter periodic beacon trains) collapse into a single sharp
+    quefrency spike at T0 = 1 / f0.
+    """
+    arr = detrend_signal(x, detrend)
+    n = arr.size
+    if n < 8 or float(np.std(arr)) < 1e-12:
+        return {
+            "quefrency_sec": [],
+            "values": [],
+            "peak_period_sec": 0.0,
+            "peak_freq_hz": 0.0,
+            "peak_val": 0.0,
+            "peak_z": 0.0,
+        }
+
+    w = get_window(window, n)
+    xw = arr * w
+    n_fft = 1 << int(math.ceil(math.log2(max(2 * n, 256))))
+    spec = np.fft.rfft(xw, n=n_fft)
+    log_pow = np.log((np.abs(spec) ** 2) + 1e-12)
+    cep = np.fft.irfft(log_pow, n=n_fft)
+
+    window_sec = n / max(fs, 1e-6)
+    max_q = float(max_quefrency_sec) if max_quefrency_sec is not None else min(60.0, max(12.0, window_sec * 0.48))
+    min_idx = max(2, int(round(0.40 * fs)))
+    max_idx = min(n_fft // 2 - 1, max(min_idx + 2, int(round(max_q * fs))))
+
+    if max_idx <= min_idx:
+        return {
+            "quefrency_sec": [],
+            "values": [],
+            "peak_period_sec": 0.0,
+            "peak_freq_hz": 0.0,
+            "peak_val": 0.0,
+            "peak_z": 0.0,
+        }
+
+    q_sub = np.arange(0, max_idx + 1, dtype=np.float64) / fs
+    c_sub = cep[: max_idx + 1].copy()
+
+    # Search above the low-quefrency liftering region (q >= 0.40 s)
+    search = c_sub[min_idx:]
+    rel_idx = int(np.argmax(search))
+    peak_idx = min_idx + rel_idx
+    peak_val = float(c_sub[peak_idx])
+    peak_period = float(q_sub[peak_idx])
+    peak_freq = (1.0 / peak_period) if peak_period > 1e-6 else 0.0
+
+    med = float(np.median(search))
+    std = float(np.std(search))
+    peak_z = (peak_val - med) / max(std, 1e-9)
+
+    # Zero out low-quefrency DC/envelope lobe only for clean chart display
+    disp = c_sub.copy()
+    disp[:min_idx] = 0.0
+
+    # Downsample display curve gently if very dense while preserving exact peak
+    if q_sub.size > 260:
+        step = max(1, int(math.ceil(q_sub.size / 240.0)))
+        idx_keep = np.unique(np.concatenate([np.arange(0, q_sub.size, step), np.array([peak_idx, q_sub.size - 1])]))
+        q_out = q_sub[idx_keep]
+        c_out = disp[idx_keep]
+    else:
+        q_out = q_sub
+        c_out = disp
+
+    return {
+        "quefrency_sec": np.round(q_out, 3).tolist(),
+        "values": np.round(c_out, 5).tolist(),
+        "peak_period_sec": round(peak_period, 3),
+        "peak_freq_hz": round(peak_freq, 4),
+        "peak_val": round(peak_val, 5),
+        "peak_z": round(float(peak_z), 2),
+    }
+
+
+def select_fundamental_frequency(
+    freqs: np.ndarray,
+    power_linear: np.ndarray,
+    window_sec: float,
+    cepstrum: Optional[dict] = None,
+) -> Tuple[float, List[float]]:
+    """Select true fundamental frequency f0 using harmonic-comb scoring & Power Cepstrum.
+
+    Prevents exact (0%-jitter) periodic impulse trains from locking onto high-order
+    Dirac-comb harmonics near Nyquist while leaving single-tone sinusoids untouched.
+    """
+    f = np.asarray(freqs, dtype=np.float64)
+    p = np.asarray(power_linear, dtype=np.float64)
+    if f.size < 2 or p.size != f.size:
+        return 0.0, []
+
+    start_i = 1 if float(f[0]) <= 1e-9 else 0
+    if start_i >= f.size:
+        return 0.0, []
+
+    f_nz = f[start_i:]
+    p_nz = np.maximum(p[start_i:], 0.0)
+    f_max = float(f_nz[-1])
+    p_max = float(np.max(p_nz))
+    if p_max <= 1e-15:
+        return 0.0, []
+
+    p_med = max(float(np.median(p_nz)), 1e-15)
+    df = float(np.median(np.diff(f_nz))) if f_nz.size > 1 else 0.02
+    f_naive = float(f_nz[int(np.argmax(p_nz))])
+
+    # Allow slower beacons when window holds >= 1.5 cycles (e.g., 0.025 Hz @ 60s, 0.015 Hz @ 180s+)
+    f_min_valid = max(0.015, 1.5 / max(float(window_sec), 10.0))
+
+    candidates: List[float] = [f_naive]
+    for k in range(2, 26):
+        sub_f = f_naive / float(k)
+        if sub_f < f_min_valid:
+            break
+        candidates.append(sub_f)
+
+    cep_period = 0.0
+    cep_z = 0.0
+    if cepstrum:
+        cep_period = float(cepstrum.get("peak_period_sec", 0.0) or 0.0)
+        cep_z = float(cepstrum.get("peak_z", 0.0) or 0.0)
+        cep_f = float(cepstrum.get("peak_freq_hz", 0.0) or 0.0)
+        if cep_z >= 2.8 and f_min_valid <= cep_f <= f_max:
+            candidates.append(cep_f)
+
+    def _local_peak(target_f: float) -> Tuple[float, float]:
+        tol = max(1.6 * df, 0.045 * target_f)
+        mask = np.abs(f_nz - target_f) <= tol
+        if not np.any(mask):
+            idx = int(np.argmin(np.abs(f_nz - target_f)))
+            return float(f_nz[idx]), float(p_nz[idx])
+        sub_idxs = np.where(mask)[0]
+        rel = int(np.argmax(p_nz[sub_idxs]))
+        best_i = int(sub_idxs[rel])
+        return float(f_nz[best_i]), float(p_nz[best_i])
+
+    # Deduplicate nearby candidates
+    dedup: List[float] = []
+    for cand in candidates:
+        if cand < f_min_valid or cand > f_max:
+            continue
+        if not any(abs(cand - d) <= max(0.5 * df, 0.025 * d) for d in dedup):
+            dedup.append(cand)
+
+    # Cap strong_thresh at 0.75 * p_max so broad jittered Dirac combs (high median floor) never make strong_count == 0
+    strong_thresh = min(0.75 * p_max, max(0.22 * p_max, 2.0 * p_med))
+    best_f0 = f_naive
+    best_score = -1.0
+
+    for cand in dedup:
+        snapped_f0, p0 = _local_peak(cand)
+        if snapped_f0 < f_min_valid:
+            continue
+        t_cand = 1.0 / max(snapped_f0, 1e-6)
+        cep_match = cep_period > 0.0 and cep_z >= 2.8 and (abs(t_cand - cep_period) / cep_period <= 0.14)
+        # Allow slightly lower discrete-grid p0 / lifted-comb ratio when strongly corroborated by Power Cepstrum
+        min_p0_frac = 0.12 if (cep_match and cep_z >= 4.0) else 0.25
+        min_med_mult = 1.4 if (cep_match and cep_z >= 4.0) else 2.0
+        if p0 < max(min_p0_frac * p_max, min_med_mult * p_med):
+            continue
+
+        max_m = min(6, int(math.floor(f_max / max(snapped_f0, 1e-6))))
+        if max_m < 2:
+            continue
+
+        harm_energies: List[float] = []
+        strong_count = 0
+        for m in range(1, max_m + 1):
+            _, pm = _local_peak(snapped_f0 * m)
+            harm_energies.append(pm / p_max)
+            if pm >= strong_thresh:
+                strong_count += 1
+
+        coverage = strong_count / float(max_m)
+        if strong_count < 2 or (coverage < 0.45 and not (cep_match and cep_z >= 5.0)):
+            continue
+
+        # Penalize candidates whose implied period misses even/odd harmonics (e.g., f0/2)
+        odd_hits = sum(1 for m_idx in range(0, max_m, 2) if harm_energies[m_idx] * p_max >= strong_thresh)
+        odd_needed = (max_m + 1) // 2
+        if not (cep_match and cep_z >= 5.0) and odd_hits < max(2, odd_needed - 1):
+            continue
+
+        mean_norm = float(np.mean(harm_energies))
+        cep_bonus = (1.15 if cep_z >= 5.0 else 0.60) if cep_match else 0.0
+
+        # Strong preference for lowest genuine fundamental explaining the full harmonic comb
+        score = 1.35 * coverage + 0.65 * mean_norm + cep_bonus - 0.18 * math.log1p(snapped_f0 / f_min_valid)
+        if score > best_score:
+            best_score = score
+            best_f0 = snapped_f0
+
+    harmonics = [round(best_f0 * m, 4) for m in range(1, 6) if best_f0 * m <= f_max * 1.001]
+    return round(best_f0, 4), harmonics
+
+
+def compute_autocorrelation(x: np.ndarray, fs: float, max_lag_sec: Optional[float] = None) -> dict:
     """Compute normalized autocorrelation and detect strongest secondary periodicity peak."""
     arr = detrend_signal(x, "mean")
     n = arr.size
@@ -599,11 +806,17 @@ def compute_autocorrelation(x: np.ndarray, fs: float, max_lag_sec: float = 12.0)
         return {"lags": [], "values": [], "peak_lag": 0.0, "peak_val": 0.0}
     acf = np.clip(acf_full / denom, -1.0, 1.0)
 
-    max_idx = min(n - 1, max(4, int(round(max_lag_sec * fs))))
+    if max_lag_sec is None:
+        window_sec = n / max(fs, 1e-6)
+        eff_max_lag = min(60.0, max(35.0, window_sec * 0.58))
+    else:
+        eff_max_lag = float(max_lag_sec)
+
+    max_idx = min(n - 1, max(4, int(round(eff_max_lag * fs))))
     acf_sub = acf[: max_idx + 1]
     lags = np.arange(max_idx + 1, dtype=np.float64) / fs
 
-    # Skip zero-lag mainlobe: start searching after first drop below 0.25 or 0.5s
+    # Skip zero-lag mainlobe: start searching after first drop below 0.20 or 0.35s
     min_lag_idx = max(2, int(round(0.35 * fs)))
     zero_cross = np.where(acf_sub[1:] <= 0.2)[0]
     if zero_cross.size > 0:
@@ -611,15 +824,27 @@ def compute_autocorrelation(x: np.ndarray, fs: float, max_lag_sec: float = 12.0)
 
     peak_lag = 0.0
     peak_val = 0.0
+    peak_idx = 0
     if min_lag_idx < acf_sub.size - 1:
         seg = acf_sub[min_lag_idx:]
         rel_idx = int(np.argmax(seg))
+        peak_idx = min_lag_idx + rel_idx
         peak_val = float(max(0.0, seg[rel_idx]))
-        peak_lag = float(lags[min_lag_idx + rel_idx])
+        peak_lag = float(lags[peak_idx])
+
+    # Downsample long display arrays gently while preserving the exact peak sample
+    if lags.size > 320:
+        step = max(1, int(math.ceil(lags.size / 300.0)))
+        keep = np.unique(np.concatenate([np.arange(0, lags.size, step), np.array([peak_idx, lags.size - 1])]))
+        lags_out = lags[keep]
+        vals_out = acf_sub[keep]
+    else:
+        lags_out = lags
+        vals_out = acf_sub
 
     return {
-        "lags": np.round(lags, 3).tolist(),
-        "values": np.round(acf_sub, 4).tolist(),
+        "lags": np.round(lags_out, 3).tolist(),
+        "values": np.round(vals_out, 4).tolist(),
         "peak_lag": round(peak_lag, 3),
         "peak_val": round(peak_val, 4),
     }
@@ -681,17 +906,40 @@ def analyze_signal(
         order=cfg.filter_order,
     )
 
+    # Auto-scale Welch segment length in long Macro windows when using default nperseg
+    eff_nperseg = cfg.nperseg
+    eff_noverlap = cfg.noverlap
+    if window_sec >= 180.0 and cfg.nperseg == DEFAULT_NPERSEG:
+        target = 1024 if window_sec >= 240.0 else 512
+        eff_nperseg = min(max(32, n // 2), target)
+        eff_noverlap = int(eff_nperseg * 0.75)
+
     welch_f, welch_psd, welch_db = compute_welch_psd(
-        filtered, fs=fs, nperseg=cfg.nperseg, noverlap=cfg.noverlap, window=cfg.window_fn, detrend=cfg.detrend
+        filtered, fs=fs, nperseg=eff_nperseg, noverlap=eff_noverlap, window=cfg.window_fn, detrend=cfg.detrend
     )
     fft_f, fft_psd, fft_db = compute_raw_fft(filtered, fs=fs, window=cfg.window_fn, detrend=cfg.detrend)
 
-    ls_freqs = np.linspace(0.05, max(fs / 2.0, 0.5), 180)
+    # Power Cepstrum computed first so Lomb-Scargle grid avoids scalloping loss at f0
+    cepstrum = compute_power_cepstrum(filtered, fs=fs, window=cfg.window_fn, detrend=cfg.detrend)
+
+    # Lower Lomb-Scargle floor dynamically so T=30s (0.033 Hz) slow beacons stay visible
+    ls_f_min = 0.015 if window_sec >= 180.0 else max(0.025, 1.5 / max(window_sec, 10.0))
+    ls_f_max = max(fs / 2.0, 0.5)
+    ls_n_freqs = 260 if window_sec >= 180.0 else 200
+    ls_freqs = np.linspace(ls_f_min, ls_f_max, ls_n_freqs)
+    if cepstrum["peak_z"] >= 4.0 and ls_f_min <= cepstrum["peak_freq_hz"] <= ls_f_max:
+        cep_f = float(cepstrum["peak_freq_hz"])
+        ls_freqs = np.unique(np.concatenate([ls_freqs, np.array([cep_f])]))
     if event_times is not None and event_times.size >= 3:
         ls_vals = event_values if (event_values is not None and event_values.size == event_times.size) else np.ones_like(event_times)
         lomb_f, lomb_pow = compute_lomb_scargle(event_times, ls_vals, freqs=ls_freqs)
     else:
         lomb_f, lomb_pow = ls_freqs, np.zeros_like(ls_freqs)
+
+    # Harmonic-Comb + Cepstrum fundamental recovery
+    welch_f0, welch_harm = select_fundamental_frequency(welch_f, welch_psd, window_sec=window_sec, cepstrum=cepstrum)
+    fft_f0, fft_harm = select_fundamental_frequency(fft_f, fft_psd, window_sec=window_sec, cepstrum=cepstrum)
+    lomb_f0, lomb_harm = select_fundamental_frequency(lomb_f, lomb_pow, window_sec=window_sec, cepstrum=cepstrum)
 
     # Select active spectrum for summary stats
     if cfg.spectrum_method == "fft":
@@ -709,24 +957,25 @@ def analyze_signal(
     if welch_psd.size > 2:
         non_dc = welch_psd[1:]
         peak_idx = int(np.argmax(non_dc)) + 1
-        dominant_freq_welch = float(welch_f[peak_idx])
         median_floor = max(float(np.median(non_dc)), 1e-12)
         pmr_db = float(10.0 * math.log10(max(float(welch_psd[peak_idx]), 1e-12) / median_floor))
         noise_floor_db = float(10.0 * math.log10(median_floor))
     else:
-        dominant_freq_welch, pmr_db, noise_floor_db = 0.0, 0.0, -90.0
+        pmr_db, noise_floor_db = 0.0, -90.0
 
     lomb_peak = float(np.max(lomb_pow)) if lomb_pow.size else 0.0
-    lomb_dom_freq = float(lomb_f[int(np.argmax(lomb_pow))]) if lomb_pow.size else 0.0
     lomb_median = max(float(np.median(lomb_pow)), 1e-6) if lomb_pow.size else 1e-6
     lomb_pmr = lomb_peak / lomb_median
 
     if cfg.spectrum_method == "lomb_scargle" and lomb_peak > 0.0:
-        dominant_freq = lomb_dom_freq
+        dominant_freq = lomb_f0
+        active_harmonics = lomb_harm
     elif cfg.spectrum_method == "fft" and fft_psd.size > 2:
-        dominant_freq = float(fft_f[int(np.argmax(fft_psd[1:])) + 1])
+        dominant_freq = fft_f0
+        active_harmonics = fft_harm
     else:
-        dominant_freq = dominant_freq_welch
+        dominant_freq = welch_f0
+        active_harmonics = welch_harm
 
     peaks = _find_top_peaks(act_f, act_disp, is_db=is_db, top_k=5)
     stft = (
@@ -743,19 +992,27 @@ def analyze_signal(
             "freqs": np.round(welch_f, 4).tolist(),
             "psd": welch_psd.tolist(),
             "power_db": np.round(welch_db, 2).tolist(),
+            "fundamental_freq": welch_f0,
+            "harmonics": welch_harm,
         },
         "fft": {
             "freqs": np.round(fft_f, 4).tolist(),
             "psd": fft_psd.tolist(),
             "power_db": np.round(fft_db, 2).tolist(),
+            "fundamental_freq": fft_f0,
+            "harmonics": fft_harm,
         },
         "lomb_scargle": {
             "freqs": np.round(lomb_f, 4).tolist(),
             "power": np.round(lomb_pow, 4).tolist(),
             "peak_power": round(lomb_peak, 4),
-            "dominant_freq": round(lomb_dom_freq, 4),
+            "dominant_freq": lomb_f0,
+            "fundamental_freq": lomb_f0,
+            "harmonics": lomb_harm,
             "pmr": round(lomb_pmr, 2),
         },
+        "cepstrum": cepstrum,
+        "harmonics": active_harmonics,
         "stft": stft,
         "autocorr": acf,
         "spectral_entropy": round(entropy, 4),

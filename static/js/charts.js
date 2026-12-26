@@ -17,19 +17,23 @@
 
   function readPalette() {
     return {
-      bg: cssVar("--plot-bg", "#0b0e13"),
-      grid: cssVar("--plot-grid", "#19202b"),
-      gridMajor: cssVar("--plot-grid-major", "#263142"),
-      axis: cssVar("--plot-axis", "#8796ab"),
-      text: cssVar("--text-primary", "#e6edf3"),
-      muted: cssVar("--text-muted", "#8493a7"),
-      raw: cssVar("--trace-raw", "#5f6f85"),
-      primary: cssVar("--trace-primary", "#2dd4bf"),
-      secondary: cssVar("--trace-secondary", "#38bdf8"),
-      peak: cssVar("--trace-peak", "#f5b942"),
-      floor: cssVar("--trace-floor", "#475569"),
-      crit: cssVar("--trace-crit", "#ff6b70"),
-      area: cssVar("--trace-area", "rgba(45, 212, 191, 0.10)"),
+      bg: cssVar("--plot-bg", "#050908"),
+      grid: cssVar("--plot-grid", "#131d1a"),
+      gridMajor: cssVar("--plot-grid-major", "#242c2a"),
+      axis: cssVar("--plot-axis", "#8d9994"),
+      text: cssVar("--text-primary", "#e6ebe8"),
+      muted: cssVar("--text-muted", "#868e8b"),
+      raw: cssVar("--trace-raw", "#5b6965"),
+      primary: cssVar("--accent-primary", "#4ed79e"),
+      secondary: cssVar("--trace-secondary", "#7fb3a0"),
+      peak: cssVar("--accent-harmonic", "#bb99f6"),
+      comb: cssVar("--trace-comb", "rgba(187, 153, 246, 0.68)"),
+      bandFlag: cssVar("--trace-band-flag", "rgba(187, 153, 246, 0.16)"),
+      floor: cssVar("--trace-floor", "#4f5e59"),
+      crit: cssVar("--accent-critical", "#f05653"),
+      area: cssVar("--trace-area", "rgba(78, 215, 158, 0.10)"),
+      passband: cssVar("--preview-passband", "rgba(78, 215, 158, 0.13)"),
+      stopband: cssVar("--preview-stopband", "rgba(5, 9, 8, 0.56)"),
       fontMono: cssVar("--font-mono", "Consolas, monospace"),
     };
   }
@@ -45,25 +49,24 @@
     return { fontSize: 10, xTicks: 5, yTicks: 4, padLeft: 48 };
   }
 
-  // Scientific STFT LUTs:
-  // Dark:  Multi-stop slate-teal -> cyan -> amber/orange (preserved from ui-revamp)
-  // Light: Colorblind-safe cool sequential YlGnBu (ice-white -> seafoam -> teal-blue -> cobalt -> navy)
+  // Scientific STFT LUTs (decoupled from UI chrome):
+  // Dark ("Phosphor Lab"): obsidian-graphite -> dark pine -> phosphor emerald -> spectral violet -> violet-white
+  // Light ("Vellum Lab"):  warm vellum -> soft sage -> deep forest emerald -> royal violet -> aubergine-violet
   function buildThermalLut(lightMode) {
     const stopsDark = [
-      [0.0, [11, 14, 19]],
-      [0.24, [15, 42, 54]],
-      [0.50, [20, 128, 124]],
-      [0.74, [45, 212, 191]],
-      [0.88, [229, 160, 13]],
-      [1.0, [252, 232, 184]],
+      [0.0, [8, 13, 12]],
+      [0.26, [14, 52, 40]],
+      [0.58, [44, 156, 114]],
+      [0.78, [78, 215, 158]],
+      [0.91, [187, 153, 246]],
+      [1.0, [244, 236, 255]],
     ];
     const stopsLight = [
-      [0.0, [247, 251, 255]],
-      [0.22, [208, 232, 242]],
-      [0.46, [127, 205, 187]],
-      [0.70, [44, 154, 183]],
-      [0.88, [29, 91, 158]],
-      [1.0, [10, 34, 78]],
+      [0.0, [248, 246, 240]],
+      [0.25, [206, 226, 214]],
+      [0.55, [28, 122, 86]],
+      [0.82, [107, 60, 168]],
+      [1.0, [58, 24, 102]],
     ];
     const stops = lightMode ? stopsLight : stopsDark;
     const lut = new Uint8ClampedArray(256 * 3);
@@ -171,11 +174,71 @@
     render() {}
   }
 
+  function drawTimePill(ctx, cx, yTop, text, p) {
+    ctx.save();
+    ctx.font = `9.5px ${p.fontMono}`;
+    const tw = ctx.measureText(text).width;
+    const pw = tw + 10;
+    const ph = 15;
+    const x = Math.max(2, Math.min(ctx.canvas.clientWidth - pw - 2, cx - pw / 2));
+    ctx.fillStyle = p.bg;
+    ctx.strokeStyle = p.primary;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, yTop, pw, ph, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = p.primary;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, x + pw / 2, yTop + ph / 2 + 0.5);
+    ctx.restore();
+  }
+
+  // Zero-phase Butterworth |H(f)|^2 magnitude response preview (0..1)
+  function butterworthMagSq(f, cfg) {
+    if (!cfg || cfg.filter_type === "none") return 1.0;
+    const n2 = Math.max(2, 2 * (Number(cfg.filter_order) || 4));
+    const fl = Math.max(0.005, Number(cfg.low_cut) || 0.08);
+    const fh = Math.max(fl + 0.02, Number(cfg.high_cut) || 2.5);
+    const ff = Math.max(1e-5, f);
+    if (cfg.filter_type === "lowpass") {
+      return 1.0 / (1.0 + Math.pow(ff / fh, 2 * n2));
+    }
+    if (cfg.filter_type === "highpass") {
+      return 1.0 / (1.0 + Math.pow(fl / ff, 2 * n2));
+    }
+    if (cfg.filter_type === "bandpass") {
+      const bw = Math.max(0.02, fh - fl);
+      const f0 = Math.sqrt(fl * fh);
+      const u = Math.abs(ff * ff - f0 * f0) / (ff * bw);
+      return 1.0 / (1.0 + Math.pow(u, 2 * n2));
+    }
+    if (cfg.filter_type === "bandstop") {
+      const bw = Math.max(0.02, fh - fl);
+      const f0 = Math.sqrt(fl * fh);
+      const denom = Math.max(1e-5, Math.abs(ff * ff - f0 * f0));
+      const u = (ff * bw) / denom;
+      return 1.0 / (1.0 + Math.pow(u, 2 * n2));
+    }
+    return 1.0;
+  }
+
   class WaveformChart extends BaseCanvasChart {
-    constructor(canvas, tooltipEl) {
+    constructor(canvas, tooltipEl, onTimeHover) {
       super(canvas, tooltipEl);
-      this.zoom = 1.0; // 1.0 = full window, 2.0 = last half, etc.
+      this.zoom = 1.0;
       this.pad = { left: 48, right: 14, top: 12, bottom: 26 };
+      this.syncedTime = null;
+      this.onTimeHover = onTimeHover || null;
+      this.canvas.addEventListener("pointerleave", () => {
+        if (this.onTimeHover) this.onTimeHover(null);
+      });
+    }
+
+    setSyncedTime(relSec) {
+      this.syncedTime = relSec;
+      this.render();
     }
 
     zoomIn() {
@@ -221,6 +284,7 @@
       const frac = (hx - this.pad.left) / pw;
       const idx = Math.min(sl.times.length - 1, Math.max(0, Math.round(frac * (sl.times.length - 1))));
       const unit = sl.metric === "bytes" ? "B" : "pkt";
+      if (this.onTimeHover) this.onTimeHover(sl.times[idx]);
       this._showTooltip(
         hx,
         hy,
@@ -350,13 +414,14 @@
         }
         ctx.stroke();
 
-        // Hover crosshair
+        // Hover or synchronized magnetic time crosshair
+        const activeTime = this.syncedTime;
         if (this.hoverX !== null && this.hoverX >= this.pad.left && this.hoverX <= this.pad.left + pw) {
           const frac = (this.hoverX - this.pad.left) / pw;
           const idx = Math.min(sl.times.length - 1, Math.max(0, Math.round(frac * (sl.times.length - 1))));
           const cx = mapX(idx);
           const cy = mapY(sl.filtered[idx]);
-          ctx.strokeStyle = p.axis;
+          ctx.strokeStyle = p.primary;
           ctx.lineWidth = 1;
           ctx.setLineDash([2, 2]);
           ctx.beginPath();
@@ -368,6 +433,18 @@
           ctx.beginPath();
           ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
           ctx.fill();
+        } else if (activeTime !== null && activeTime >= tStart && activeTime <= tEnd) {
+          const fx = (activeTime - tStart) / Math.max(tEnd - tStart, 1e-6);
+          const cx = this.pad.left + fx * pw;
+          ctx.strokeStyle = p.primary;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(cx, this.pad.top);
+          ctx.lineTo(cx, this.pad.top + ph);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          drawTimePill(ctx, cx, this.pad.top + 3, `t = ${activeTime.toFixed(1)}s`, p);
         }
       } else {
         ctx.fillStyle = p.muted;
@@ -386,8 +463,16 @@
       this.pad = { left: 48, right: 14, top: 18, bottom: 26 };
       this.onPeakClick = onPeakClick || null;
       this.renderedPeaks = [];
+      this.hoverCombFreq = null;
+      this.selectedFlowFreq = null;
+      this.selectedFlowFlagged = false;
+      this.filterPreview = null;
 
       this.canvas.style.cursor = "crosshair";
+      this.canvas.addEventListener("pointerleave", () => {
+        this.hoverCombFreq = null;
+        this.render();
+      });
       this.canvas.addEventListener("click", (e) => {
         if (!this.onPeakClick || !this.renderedPeaks.length) return;
         const rect = this.canvas.getBoundingClientRect();
@@ -456,13 +541,37 @@
       };
     }
 
+    setSelectedFlowFreq(freq, isFlagged) {
+      this.selectedFlowFreq = freq && freq > 0 ? Number(freq) : null;
+      this.selectedFlowFlagged = Boolean(isFlagged);
+      this.render();
+    }
+
+    setFilterPreview(cfg) {
+      this.filterPreview = cfg && cfg.filter_type && cfg.filter_type !== "none" ? { ...cfg } : null;
+      this.render();
+    }
+
     _onHover(hx, hy) {
       const ser = this._activeSeries();
       const pw = this.width - this.pad.left - this.pad.right;
       if (!ser.freqs.length || hx < this.pad.left || hx > this.pad.left + pw) {
+        this.hoverCombFreq = null;
         this._hideTooltip();
         return;
       }
+      // Snap harmonic comb onto nearby rendered peak (within 22px)
+      let nearPeak = null;
+      let bestDist = 22;
+      for (const pk of this.renderedPeaks) {
+        const d = Math.abs(hx - pk.x);
+        if (d < bestDist) {
+          bestDist = d;
+          nearPeak = pk;
+        }
+      }
+      this.hoverCombFreq = nearPeak ? nearPeak.freq : null;
+
       const frac = (hx - this.pad.left) / pw;
       const idx = Math.min(ser.freqs.length - 1, Math.max(0, Math.round(frac * (ser.freqs.length - 1))));
       const f = ser.freqs[idx];
@@ -552,6 +661,77 @@
           return this.pad.top + ph - ((clamped - yMin) / Math.max(yMax - yMin, 1e-6)) * ph;
         };
 
+        // Live Butterworth Passband / Stopband Preview (before Apply DSP)
+        if (this.filterPreview) {
+          const fp = this.filterPreview;
+          const samples = 140;
+          const loF = Math.max(fMin, Number(fp.low_cut) || 0.08);
+          const hiF = Math.min(fMax, Number(fp.high_cut) || 2.5);
+
+          ctx.save();
+          ctx.fillStyle = p.stopband;
+          if (fp.filter_type === "lowpass") {
+            ctx.fillRect(mapX(hiF), this.pad.top, Math.max(0, this.pad.left + pw - mapX(hiF)), ph);
+            ctx.fillStyle = p.passband;
+            ctx.fillRect(this.pad.left, this.pad.top, Math.max(0, mapX(hiF) - this.pad.left), ph);
+          } else if (fp.filter_type === "highpass") {
+            ctx.fillRect(this.pad.left, this.pad.top, Math.max(0, mapX(loF) - this.pad.left), ph);
+            ctx.fillStyle = p.passband;
+            ctx.fillRect(mapX(loF), this.pad.top, Math.max(0, this.pad.left + pw - mapX(loF)), ph);
+          } else if (fp.filter_type === "bandpass") {
+            ctx.fillRect(this.pad.left, this.pad.top, Math.max(0, mapX(loF) - this.pad.left), ph);
+            ctx.fillRect(mapX(hiF), this.pad.top, Math.max(0, this.pad.left + pw - mapX(hiF)), ph);
+            ctx.fillStyle = p.passband;
+            ctx.fillRect(mapX(loF), this.pad.top, Math.max(0, mapX(hiF) - mapX(loF)), ph);
+          } else if (fp.filter_type === "bandstop") {
+            ctx.fillRect(mapX(loF), this.pad.top, Math.max(0, mapX(hiF) - mapX(loF)), ph);
+          }
+
+          // Magnitude |H(f)|^2 contour overlaid across full frequency axis in Spectral Violet (300°)
+          ctx.strokeStyle = p.peak;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([5, 3]);
+          ctx.beginPath();
+          for (let i = 0; i <= samples; i++) {
+            const ff = fMin + ((fMax - fMin) * i) / samples;
+            const h2 = butterworthMagSq(ff, fp);
+            const px = mapX(ff);
+            const py = this.pad.top + ph - h2 * (ph - 4) - 2;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Compact preview label chip (bottom-left so top harmonic comb labels f0..5f0 stay clear)
+          const chipTxt = `Preview: ${fp.filter_type} O${fp.filter_order}`;
+          ctx.font = `9.5px ${p.fontMono}`;
+          const ctw = ctx.measureText(chipTxt).width + 12;
+          const chipY = this.pad.top + ph - 22;
+          ctx.fillStyle = p.bg;
+          ctx.strokeStyle = p.peak;
+          ctx.beginPath();
+          ctx.roundRect(this.pad.left + 6, chipY, ctw, 16, 3);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = p.peak;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(chipTxt, this.pad.left + 12, chipY + 8.5);
+          ctx.restore();
+        }
+
+        // Selected Flow Dominant Frequency Band highlight
+        if (this.selectedFlowFreq && this.selectedFlowFreq >= fMin && this.selectedFlowFreq <= fMax) {
+          const bw = Math.max(0.06, (fMax - fMin) * 0.015);
+          const x1 = Math.max(this.pad.left, mapX(this.selectedFlowFreq - bw));
+          const x2 = Math.min(this.pad.left + pw, mapX(this.selectedFlowFreq + bw));
+          ctx.save();
+          ctx.fillStyle = this.selectedFlowFlagged ? p.bandFlag : p.passband;
+          ctx.fillRect(x1, this.pad.top, Math.max(2, x2 - x1), ph);
+          ctx.restore();
+        }
+
         // Noise floor line
         if (ser.isDb && ser.floor !== null && Number.isFinite(ser.floor)) {
           const fy = mapY(ser.floor);
@@ -640,7 +820,60 @@
           }
         });
 
-        // Hover crosshair
+        // Harmonic Comb Overlay (hovered peak OR selected flagged beacon flow)
+        const combF0 = this.hoverCombFreq || (this.selectedFlowFlagged ? this.selectedFlowFreq : null);
+        if (combF0 && combF0 >= 0.015 && combF0 <= fMax) {
+          ctx.save();
+          ctx.strokeStyle = p.comb;
+          ctx.fillStyle = p.peak;
+          ctx.lineWidth = 1.15;
+          ctx.setLineDash([4, 3]);
+          ctx.font = `9px ${p.fontMono}`;
+          for (let mHarm = 1; mHarm <= 5; mHarm++) {
+            const hf = combF0 * mHarm;
+            if (hf > fMax * 1.001) break;
+            const hx = mapX(hf);
+            ctx.beginPath();
+            ctx.moveTo(hx, this.pad.top);
+            ctx.lineTo(hx, this.pad.top + ph);
+            ctx.stroke();
+            ctx.textAlign = hx > this.pad.left + pw - 22 ? "right" : "left";
+            ctx.textBaseline = "top";
+            const lbl = mHarm === 1 ? "f0" : `${mHarm}f0`;
+            ctx.fillText(lbl, hx + (hx > this.pad.left + pw - 22 ? -3 : 3), this.pad.top + 3);
+          }
+          ctx.setLineDash([]);
+
+          // Compact f0 + implied period readout pill (shifts down if any comb pin label crowds it)
+          const pillText = `f0=${combF0.toFixed(2)} Hz · T=${(1 / combF0).toFixed(1)}s`;
+          ctx.font = `9.5px ${p.fontMono}`;
+          const ptw = ctx.measureText(pillText).width + 12;
+          const px = this.pad.left + pw - ptw - 6;
+          let py = this.pad.top + 4;
+          for (let mHarm = 1; mHarm <= 5; mHarm++) {
+            const hf = combF0 * mHarm;
+            if (hf > fMax * 1.001) break;
+            const hx = mapX(hf);
+            if (hx >= px - 18 && hx <= px + ptw + 8) {
+              py = this.pad.top + 20;
+              break;
+            }
+          }
+          ctx.fillStyle = p.bg;
+          ctx.strokeStyle = p.peak;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(px, py, ptw, 16, 3);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = p.peak;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(pillText, px + 6, py + 8.5);
+          ctx.restore();
+        }
+
+        // Hover crosshair (Spectrum)
         if (this.hoverX !== null && this.hoverX >= this.pad.left && this.hoverX <= this.pad.left + pw) {
           ctx.strokeStyle = p.axis;
           ctx.lineWidth = 1;
@@ -663,13 +896,31 @@
   }
 
   class WaterfallChart extends BaseCanvasChart {
-    constructor(canvas, tooltipEl) {
+    constructor(canvas, tooltipEl, onTimeHover) {
       super(canvas, tooltipEl);
       this.pad = { left: 48, right: 64, top: 10, bottom: 24 };
       this._offscreen = document.createElement("canvas");
       this._offCtx = this._offscreen.getContext("2d");
       this._dbMin = -40;
       this._dbMax = 10;
+      this.syncedTime = null;
+      this.highlightFreq = null;
+      this.highlightFlagged = false;
+      this.onTimeHover = onTimeHover || null;
+      this.canvas.addEventListener("pointerleave", () => {
+        if (this.onTimeHover) this.onTimeHover(null);
+      });
+    }
+
+    setSyncedTime(relSec) {
+      this.syncedTime = relSec;
+      this.render();
+    }
+
+    setHighlightFreq(freq, isFlagged) {
+      this.highlightFreq = freq && freq > 0 ? Number(freq) : null;
+      this.highlightFlagged = Boolean(isFlagged);
+      this.render();
     }
 
     _onHover(hx, hy) {
@@ -681,6 +932,7 @@
       const pw = this.width - this.pad.left - this.pad.right;
       const ph = this.height - this.pad.top - this.pad.bottom;
       if (hx < this.pad.left || hx > this.pad.left + pw || hy < this.pad.top || hy > this.pad.top + ph) {
+        if (this.onTimeHover) this.onTimeHover(null);
         this._hideTooltip();
         return;
       }
@@ -689,6 +941,7 @@
       const tIdx = Math.min(stft.times.length - 1, Math.max(0, Math.floor(fx * stft.times.length)));
       const fIdx = Math.min(stft.freqs.length - 1, Math.max(0, Math.floor(fy * stft.freqs.length)));
       const db = stft.power_db[fIdx][tIdx];
+      if (this.onTimeHover) this.onTimeHover(stft.times[tIdx]);
       this._showTooltip(hx, hy, `t=${stft.times[tIdx].toFixed(1)}s  f=${stft.freqs[fIdx].toFixed(2)} Hz  ${db.toFixed(1)} dB`);
     }
 
@@ -813,7 +1066,25 @@
       ctx.textBaseline = "bottom";
       ctx.fillText(`${this._dbMin}`, barX + barW + 5, this.pad.top + ph);
 
-      // Hover Crosshair
+      // Highlighted flow dominant frequency band across STFT waterfall
+      if (hasMatrix && this.highlightFreq && this.highlightFreq >= fMin && this.highlightFreq <= fMax) {
+        const yCenter = this.pad.top + ph - ((this.highlightFreq - fMin) / Math.max(fMax - fMin, 1e-6)) * ph;
+        const bandH = Math.max(8, ph * 0.06);
+        ctx.save();
+        ctx.fillStyle = this.highlightFlagged ? p.bandFlag : p.passband;
+        ctx.fillRect(this.pad.left, Math.max(this.pad.top, yCenter - bandH / 2), pw, Math.min(bandH, ph));
+        ctx.strokeStyle = this.highlightFlagged ? p.peak : p.primary;
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([5, 3]);
+        ctx.beginPath();
+        ctx.moveTo(this.pad.left, yCenter);
+        ctx.lineTo(this.pad.left + pw, yCenter);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      // Hover or synchronized magnetic time crosshair
       if (hasMatrix && this.hoverX !== null && this.hoverY !== null) {
         if (
           this.hoverX >= this.pad.left &&
@@ -821,7 +1092,7 @@
           this.hoverY >= this.pad.top &&
           this.hoverY <= this.pad.top + ph
         ) {
-          ctx.strokeStyle = isLightTheme() ? "rgba(17,22,29,0.5)" : "rgba(255,255,255,0.5)";
+          ctx.strokeStyle = p.primary;
           ctx.lineWidth = 1;
           ctx.setLineDash([2, 2]);
           ctx.beginPath();
@@ -832,6 +1103,18 @@
           ctx.stroke();
           ctx.setLineDash([]);
         }
+      } else if (hasMatrix && this.syncedTime !== null && this.syncedTime >= tMin && this.syncedTime <= tMax) {
+        const fx = (this.syncedTime - tMin) / Math.max(tMax - tMin, 1e-6);
+        const cx = this.pad.left + fx * pw;
+        ctx.strokeStyle = p.primary;
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(cx, this.pad.top);
+        ctx.lineTo(cx, this.pad.top + ph);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        drawTimePill(ctx, cx, this.pad.top + 3, `t = ${this.syncedTime.toFixed(1)}s`, p);
       }
 
       ctx.restore();
@@ -842,6 +1125,116 @@
     constructor(canvas) {
       super(canvas, null);
       this.pad = { left: 36, right: 10, top: 8, bottom: 22 };
+      this.mode = "acf";
+      this.cepstrumData = null;
+    }
+
+    setMode(mode) {
+      this.mode = mode === "cepstrum" ? "cepstrum" : "acf";
+      this.render();
+    }
+
+    setCepstrum(cepData) {
+      this.cepstrumData = cepData;
+      if (this.mode === "cepstrum") this.render();
+    }
+
+    _renderCepstrum(ctx, p, pw, ph) {
+      const cep = this.cepstrumData;
+      ctx.strokeStyle = p.grid;
+      ctx.font = `9px ${p.fontMono}`;
+      ctx.fillStyle = p.axis;
+
+      if (!cep || !cep.quefrency_sec || cep.quefrency_sec.length < 4) {
+        ctx.strokeStyle = p.gridMajor;
+        ctx.strokeRect(this.pad.left + 0.5, this.pad.top + 0.5, pw, ph);
+        ctx.fillStyle = p.muted;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("No cepstrum data", this.pad.left + pw / 2, this.pad.top + ph / 2);
+        return;
+      }
+
+      const qs = cep.quefrency_sec;
+      const vs = cep.values;
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let i = 0; i < vs.length; i++) {
+        if (vs[i] < lo) lo = vs[i];
+        if (vs[i] > hi) hi = vs[i];
+      }
+      if (!Number.isFinite(lo) || !Number.isFinite(hi) || Math.abs(hi - lo) < 1e-6) {
+        lo = -0.1;
+        hi = 0.5;
+      }
+      const span = Math.max(hi - lo, 0.05);
+      const yMin = lo - span * 0.1;
+      const yMax = hi + span * 0.18;
+      const maxQ = qs[qs.length - 1] || 12;
+
+      const mapX = (q) => this.pad.left + (q / Math.max(maxQ, 0.1)) * pw;
+      const mapY = (v) => this.pad.top + ph - ((v - yMin) / Math.max(yMax - yMin, 1e-6)) * ph;
+
+      for (let i = 0; i <= 2; i++) {
+        const tv = yMin + ((yMax - yMin) * i) / 2;
+        const y = mapY(tv);
+        ctx.beginPath();
+        ctx.moveTo(this.pad.left, Math.round(y) + 0.5);
+        ctx.lineTo(this.pad.left + pw, Math.round(y) + 0.5);
+        ctx.stroke();
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(tv.toFixed(1), this.pad.left - 4, y);
+      }
+
+      ctx.strokeStyle = p.gridMajor;
+      ctx.strokeRect(this.pad.left + 0.5, this.pad.top + 0.5, pw, ph);
+
+      for (let i = 0; i <= 4; i++) {
+        const qv = (maxQ * i) / 4;
+        const x = mapX(qv);
+        ctx.textAlign = i === 0 ? "left" : i === 4 ? "right" : "center";
+        ctx.textBaseline = "top";
+        ctx.fillText(`${qv.toFixed(0)}s`, x, this.pad.top + ph + 4);
+      }
+
+      if (yMin < 0 && yMax > 0) {
+        ctx.strokeStyle = p.floor;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(this.pad.left, mapY(0));
+        ctx.lineTo(this.pad.left + pw, mapY(0));
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Power cepstrum curve in primary signal hue (205°)
+      ctx.strokeStyle = p.primary;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i = 0; i < qs.length; i++) {
+        const x = mapX(qs[i]);
+        const y = mapY(vs[i]);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Dominant quefrency spike T0 highlighted in golden-angle harmonic hue (68°)
+      if (cep.peak_period_sec > 0 && cep.peak_period_sec <= maxQ) {
+        const px = mapX(cep.peak_period_sec);
+        const py = mapY(Math.max(yMin, Math.min(yMax, cep.peak_val)));
+        ctx.strokeStyle = p.peak;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(px, this.pad.top + ph);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.fillStyle = p.peak;
+        ctx.beginPath();
+        ctx.arc(px, py, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     render() {
@@ -853,6 +1246,11 @@
 
       const pw = this.width - this.pad.left - this.pad.right;
       const ph = this.height - this.pad.top - this.pad.bottom;
+      if (this.mode === "cepstrum") {
+        this._renderCepstrum(ctx, p, pw, ph);
+        ctx.restore();
+        return;
+      }
       const acf = this.lastData;
 
       const mapY = (v) => this.pad.top + ph - ((v - -0.35) / 1.45) * ph;

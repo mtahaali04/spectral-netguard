@@ -15,7 +15,9 @@ DEFAULT_SCENARIO = "combined"
 
 # Sampling & Spectral Analysis Defaults
 DEFAULT_FS = 10.0  # Hz (0.1 s bins; Nyquist = 5.0 Hz)
-DEFAULT_WINDOW_SEC = 60.0  # seconds of signal history analyzed
+DEFAULT_WINDOW_SEC = 60.0  # Micro window default (seconds)
+MACRO_WINDOW_SEC = 300.0  # Macro window preset for slow beacons (T=30s+)
+MAX_WINDOW_SEC = 300.0
 DEFAULT_NPERSEG = 128
 DEFAULT_NOVERLAP = 96
 STFT_NPERSEG = 64
@@ -35,7 +37,7 @@ DEFAULT_SPECTRUM_METHOD = "welch"  # "welch" | "fft" | "lomb_scargle"
 FLOW_MAX_EVENTS = 2048
 GLOBAL_MAX_EVENTS = 16384
 MAX_ACTIVE_FLOWS = 250
-FLOW_IDLE_TIMEOUT_SEC = 180.0
+FLOW_IDLE_TIMEOUT_SEC = 360.0
 
 # Detection Thresholds
 P_SCORE_WARNING = 50.0
