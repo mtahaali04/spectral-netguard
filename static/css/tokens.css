@@ -4,23 +4,24 @@
  * Light ("Vellum Lab"):  Archival drafting vellum (90°) · Deep Emerald (162°)
  *                        Royal Violet (300°) · Signal Vermilion (25°)
  *
- * Golden-Angle (±137.5°): 162° + 137.5° ≈ 300°, 162° - 137.5° ≈ 25°
- * Golden-Ratio Area Balance: ~61.8% neutral / ~23.6% primary / ~14.6% accent
- * All foreground/background pairs pass WCAG 2.2 AA (>= 4.5:1 text, >= 3:1 UI)
- * and all accent tokens are verified in sRGB gamut (zero clipping).
+ * Typography: Inter (UI chrome, headings, labels, body) + JetBrains Mono (telemetry values)
+ * All foreground/background pairs meet WCAG 2.2 AA (>= 4.5:1 text, >= 3:1 UI).
  */
 
 :root {
   /* Typography */
-  --font-sans: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", Menlo, Monaco, "Liberation Mono", monospace;
+  --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", "SFMono-Regular", Menlo, Monaco, monospace;
 
-  /* Fluid Type Scale (clamped across 1024px–2560px) */
-  --text-2xs: clamp(0.65625rem, 0.62rem + 0.06vw, 0.703125rem);
-  --text-xs: clamp(0.71875rem, 0.68rem + 0.07vw, 0.765625rem);
-  --text-sm: clamp(0.78125rem, 0.74rem + 0.08vw, 0.84375rem);
-  --text-base: clamp(0.84375rem, 0.80rem + 0.10vw, 0.90625rem);
-  --kpi-val-size: clamp(1.06rem, 1.12vw, 1.38rem);
+  /* Readable Instrument Type Scale */
+  --text-eyebrow: 11px;
+  --text-2xs: 12px;
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-base: 15px;
+  --text-page: clamp(20px, 1.25vw, 22px);
+  --kpi-hero: clamp(28px, 1.75vw, 32px);
+  --kpi-val-size: clamp(18px, 1.25vw, 22px);
 
   /* Spacing Rhythm */
   --space-1: 0.25rem;
@@ -29,22 +30,23 @@
   --space-4: 1rem;
   --space-5: 1.25rem;
 
-  /* Fluid Layout Dimensions (above-the-fold tuned at 1366x768) */
-  --topbar-h: clamp(44px, 4.4vh, 50px);
-  --scrubber-h: clamp(40px, 4.0vh, 46px);
-  --meters-h: 28px;
-  --dock-w: clamp(304px, 23vw, 396px);
-  --chart-h: clamp(160px, 21.8vh, 286px);
-  --waterfall-h: clamp(138px, 19.0vh, 250px);
-  --acf-h: clamp(106px, 13.5vh, 168px);
-  --pad-x: clamp(8px, 0.8vw, 14px);
-  --pad-y: clamp(5px, 0.55vh, 9px);
-  --ctrl-h: clamp(26px, 2.65vh, 30px);
+  /* Fluid Layout Dimensions */
+  --topbar-h: 50px;
+  --scrubber-h: 42px;
+  --meters-h: 30px;
+  --dock-w: clamp(316px, 24vw, 410px);
+  --chart-h: clamp(175px, 24vh, 320px);
+  --waterfall-h: clamp(155px, 22vh, 280px);
+  --acf-h: clamp(150px, 19vh, 220px);
+  --pad-x: clamp(10px, 0.9vw, 16px);
+  --pad-y: clamp(6px, 0.6vh, 10px);
+  --ctrl-h: 30px;
 
-  /* Tight Instrument Radii */
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
+  /* Instrument Radii */
+  --radius-xs: 3px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-card: 10px;
 
   /* Motion */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -59,28 +61,37 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Optical-Glass Graphite Neutrals (175°) */
-  --bg-canvas: oklch(0.135 0.009 175);
-  --bg-panel: oklch(0.155 0.010 175);
-  --bg-surface: oklch(0.175 0.011 175);
-  --bg-elevated: oklch(0.215 0.012 175);
-  --bg-screen: oklch(0.120 0.009 175);
-  --bg-hover: oklch(0.238 0.014 175);
+  /* Lifted Surface Hierarchy (Graphite/Emerald Phosphor Lab) */
+  --bg-canvas: #070B0A;
+  --bg-chrome: #0A100E;
+  --bg-panel: #0F1714;
+  --bg-surface: #0F1714;
+  --bg-elevated: #15201C;
+  --bg-screen: #0B110F;
+  --bg-hover: #192622;
   --bg-selected: oklch(0.49 0.104 162 / 0.22);
+  --row-zebra: rgba(255, 255, 255, 0.018);
 
-  /* Hairline Borders (175°) */
-  --border-subtle: oklch(0.285 0.013 175);
-  --border-default: oklch(0.345 0.015 175);
-  --border-strong: oklch(0.445 0.017 175);
+  /* Crisp Borders & Subtle Depth */
+  --card-border: rgba(255, 255, 255, 0.08);
+  --card-inset: inset 0 1px 0 rgba(63, 216, 164, 0.07);
+  --card-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-default: rgba(255, 255, 255, 0.13);
+  --border-strong: rgba(255, 255, 255, 0.22);
 
-  /* Typography Contrast (>= 5.22:1 on surface/elevated) */
-  --text-primary: oklch(0.935 0.006 165);
-  --text-secondary: oklch(0.715 0.012 170);
-  --text-muted: oklch(0.640 0.011 170);
-  --text-on-accent: oklch(0.135 0.009 175);
+  /* Ambient Canvas Texture */
+  --canvas-dots: radial-gradient(rgba(63, 216, 164, 0.045) 1px, transparent 1px);
+  --canvas-glow: radial-gradient(ellipse 80% 36% at 50% 0%, rgba(63, 216, 164, 0.04), transparent 72%);
+
+  /* Typography Contrast */
+  --text-primary: oklch(0.94 0.006 165);
+  --text-secondary: oklch(0.74 0.012 170);
+  --text-muted: oklch(0.66 0.011 170);
+  --text-on-accent: #070B0A;
   --text-on-primary: #ffffff;
 
-  /* Golden-Angle Core Signal Tokens (in-gamut sRGB verified) */
+  /* Golden-Angle Core Signal Tokens */
   --accent-primary: oklch(0.79 0.145 162);
   --accent-fill: oklch(0.49 0.104 162);
   --accent-harmonic: oklch(0.75 0.135 300);
@@ -100,21 +111,38 @@
   --status-ok-solid: var(--accent-primary);
   --status-ok-bg: oklch(0.79 0.145 162 / 0.12);
   --status-warn: var(--accent-harmonic);
-  --status-warn-text: oklch(0.81 0.125 300);
+  --status-warn-text: oklch(0.82 0.125 300);
   --status-warn-bg: oklch(0.75 0.135 300 / 0.15);
   --status-crit: var(--accent-critical);
-  --status-crit-text: oklch(0.73 0.175 25);
+  --status-crit-text: oklch(0.75 0.175 25);
   --status-crit-bg: oklch(0.66 0.19 25 / 0.16);
   --status-info: var(--accent-primary);
   --status-info-bg: oklch(0.49 0.104 162 / 0.22);
+
+  /* Standardized Semantic Badge Tokens */
+  --badge-system-bg: rgba(148, 163, 184, 0.13);
+  --badge-system-text: #9FB0C3;
+  --badge-system-border: rgba(148, 163, 184, 0.24);
+  --badge-amber-bg: oklch(0.78 0.14 75 / 0.14);
+  --badge-amber-text: oklch(0.84 0.13 75);
+  --badge-amber-border: oklch(0.78 0.14 75 / 0.34);
+  --badge-violet-bg: oklch(0.75 0.135 300 / 0.15);
+  --badge-violet-text: oklch(0.82 0.125 300);
+  --badge-violet-border: oklch(0.75 0.135 300 / 0.34);
+  --badge-ok-bg: oklch(0.79 0.145 162 / 0.14);
+  --badge-ok-text: oklch(0.82 0.14 162);
+  --badge-ok-border: oklch(0.79 0.145 162 / 0.34);
+  --badge-crit-bg: oklch(0.66 0.19 25 / 0.16);
+  --badge-crit-text: oklch(0.75 0.175 25);
+  --badge-crit-border: oklch(0.66 0.19 25 / 0.36);
 
   /* Component Tokens */
   --seg-track-bg: var(--bg-screen);
   --seg-pill-bg: var(--bg-elevated);
   --seg-pill-border: oklch(0.79 0.145 162 / 0.42);
   --seg-active-text: var(--accent-primary);
-  --dropdown-bg: var(--bg-surface);
-  --dropdown-shadow: 0 10px 28px rgba(2, 6, 5, 0.72);
+  --dropdown-bg: var(--bg-elevated);
+  --dropdown-shadow: 0 12px 32px rgba(2, 6, 5, 0.78);
   --band-low: var(--accent-primary);
   --band-mid: oklch(0.56 0.08 175);
   --band-high: var(--accent-harmonic);
@@ -124,21 +152,23 @@
   --sweep-color: oklch(0.66 0.19 25 / 0.95);
 
   /* Canvas Plot Tokens */
-  --plot-bg: oklch(0.120 0.009 175);
-  --plot-grid: oklch(0.215 0.012 175);
-  --plot-grid-major: oklch(0.315 0.015 175);
-  --plot-axis: oklch(0.695 0.012 170);
+  --plot-bg: #0B110F;
+  --plot-grid: rgba(255, 255, 255, 0.055);
+  --plot-grid-major: rgba(255, 255, 255, 0.11);
+  --plot-axis: oklch(0.70 0.012 170);
   --trace-raw: oklch(0.50 0.014 175);
   --trace-primary: var(--accent-primary);
   --trace-secondary: oklch(0.68 0.095 170);
   --trace-peak: var(--accent-harmonic);
   --trace-floor: oklch(0.46 0.014 175);
   --trace-crit: var(--accent-critical);
-  --trace-area: oklch(0.79 0.145 162 / 0.10);
+  --trace-area: oklch(0.79 0.145 162 / 0.12);
   --trace-comb: oklch(0.75 0.135 300 / 0.68);
   --trace-band-flag: oklch(0.75 0.135 300 / 0.16);
   --preview-passband: oklch(0.79 0.145 162 / 0.13);
   --preview-stopband: oklch(0.09 0.008 175 / 0.56);
+  --spark-grad-top: rgba(78, 215, 158, 0.24);
+  --spark-grad-bot: rgba(78, 215, 158, 0.01);
 
   /* Elevation & Focus */
   --shadow-toast: 0 8px 24px rgba(2, 6, 5, 0.72);
@@ -151,28 +181,37 @@
 [data-theme="light"] {
   color-scheme: light;
 
-  /* Warm Archival Drafting Vellum Neutrals (90° paper / 175° ink) */
-  --bg-canvas: oklch(0.962 0.008 90);
-  --bg-panel: oklch(0.976 0.006 90);
-  --bg-surface: oklch(0.990 0.004 90);
-  --bg-elevated: oklch(0.932 0.010 90);
-  --bg-screen: oklch(0.994 0.003 90);
-  --bg-hover: oklch(0.910 0.012 90);
+  /* Warm Archival Drafting Vellum Neutrals */
+  --bg-canvas: oklch(0.955 0.008 90);
+  --bg-chrome: oklch(0.972 0.006 90);
+  --bg-panel: oklch(0.992 0.003 90);
+  --bg-surface: oklch(0.992 0.003 90);
+  --bg-elevated: oklch(0.938 0.009 90);
+  --bg-screen: oklch(0.995 0.002 90);
+  --bg-hover: oklch(0.912 0.012 90);
   --bg-selected: oklch(0.45 0.095 162 / 0.12);
+  --row-zebra: rgba(16, 25, 23, 0.022);
 
-  /* Hairline Borders (90°) */
+  /* Crisp Borders & Subtle Depth */
+  --card-border: oklch(0.845 0.012 90);
+  --card-inset: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --card-shadow: 0 1px 4px rgba(16, 25, 23, 0.06);
   --border-subtle: oklch(0.855 0.012 90);
   --border-default: oklch(0.775 0.014 90);
   --border-strong: oklch(0.665 0.016 90);
 
-  /* Typography Contrast (>= 6.18:1 on surface/elevated) */
+  /* Ambient Canvas Texture */
+  --canvas-dots: radial-gradient(rgba(11, 101, 69, 0.055) 1px, transparent 1px);
+  --canvas-glow: radial-gradient(ellipse 80% 36% at 50% 0%, rgba(11, 101, 69, 0.035), transparent 72%);
+
+  /* Typography Contrast */
   --text-primary: oklch(0.205 0.014 175);
-  --text-secondary: oklch(0.445 0.014 175);
+  --text-secondary: oklch(0.415 0.014 175);
   --text-muted: oklch(0.445 0.014 175);
   --text-on-accent: #ffffff;
   --text-on-primary: #ffffff;
 
-  /* Golden-Angle Core Signal Tokens (in-gamut sRGB verified) */
+  /* Golden-Angle Core Signal Tokens */
   --accent-primary: oklch(0.45 0.095 162);
   --accent-fill: oklch(0.44 0.093 162);
   --accent-harmonic: oklch(0.47 0.165 300);
@@ -200,6 +239,23 @@
   --status-info: var(--accent-primary);
   --status-info-bg: oklch(0.45 0.095 162 / 0.11);
 
+  /* Standardized Semantic Badge Tokens */
+  --badge-system-bg: oklch(0.88 0.008 215 / 0.55);
+  --badge-system-text: oklch(0.36 0.018 215);
+  --badge-system-border: oklch(0.75 0.012 215 / 0.55);
+  --badge-amber-bg: oklch(0.68 0.14 72 / 0.16);
+  --badge-amber-text: oklch(0.41 0.13 62);
+  --badge-amber-border: oklch(0.58 0.14 68 / 0.38);
+  --badge-violet-bg: oklch(0.47 0.165 300 / 0.11);
+  --badge-violet-text: oklch(0.40 0.155 300);
+  --badge-violet-border: oklch(0.47 0.165 300 / 0.32);
+  --badge-ok-bg: oklch(0.45 0.095 162 / 0.11);
+  --badge-ok-text: oklch(0.36 0.095 162);
+  --badge-ok-border: oklch(0.45 0.095 162 / 0.32);
+  --badge-crit-bg: oklch(0.51 0.195 25 / 0.11);
+  --badge-crit-text: oklch(0.44 0.185 25);
+  --badge-crit-border: oklch(0.51 0.195 25 / 0.34);
+
   /* Component Tokens */
   --seg-track-bg: var(--bg-elevated);
   --seg-pill-bg: var(--bg-surface);
@@ -216,7 +272,7 @@
   --sweep-color: oklch(0.51 0.195 25 / 0.90);
 
   /* Canvas Plot Tokens */
-  --plot-bg: oklch(0.990 0.004 90);
+  --plot-bg: oklch(0.992 0.003 90);
   --plot-grid: oklch(0.918 0.008 90);
   --plot-grid-major: oklch(0.830 0.012 90);
   --plot-axis: oklch(0.415 0.014 175);
@@ -231,6 +287,8 @@
   --trace-band-flag: oklch(0.47 0.165 300 / 0.13);
   --preview-passband: oklch(0.45 0.095 162 / 0.12);
   --preview-stopband: oklch(0.875 0.010 90 / 0.50);
+  --spark-grad-top: rgba(11, 101, 69, 0.22);
+  --spark-grad-bot: rgba(11, 101, 69, 0.01);
 
   /* Elevation & Focus */
   --shadow-toast: 0 8px 24px rgba(16, 25, 23, 0.14);

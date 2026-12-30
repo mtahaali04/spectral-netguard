@@ -3,16 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Spectral NetGuard — CCN &amp; DSP Anomaly Workbench</title>
+    <title>Spectral NetGuard — CCN, DSP &amp; IPS Workbench</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234ED79E' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2.5 4 6v5.5c0 4.9 3.4 9.1 8 10 4.6-.9 8-5.1 8-10V6l-8-3.5z'/%3E%3Cpolyline points='6.5 12 9.5 12 11 8.5 13 15.5 14.5 12 17.5 12'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
   </head>
   <body>
-    <div class="app-shell">
-      <!-- Top Command Bar -->
-      <header class="topbar" role="banner">
-        <div class="topbar-group">
+    <div class="app-shell" id="appShell" data-rail="expanded">
+      <!-- Persistent Left Navigation Rail -->
+      <nav class="rail" id="navRail" aria-label="Workspace navigation">
+        <div class="rail-header">
           <div class="brand">
             <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 2.5 4 6v5.5c0 4.9 3.4 9.1 8 10 4.6-.9 8-5.1 8-10V6l-8-3.5z" />
@@ -20,548 +23,1139 @@
             </svg>
             <span class="brand-name">Spectral NetGuard</span>
           </div>
+          <button type="button" class="btn btn-icon btn-sm rail-toggle" id="railCollapseBtn" aria-label="Collapse navigation" aria-expanded="true" title="Toggle navigation rail">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <line x1="9" y1="3" x2="9" y2="21" />
+            </svg>
+          </button>
+        </div>
 
-          <div class="segmented" role="radiogroup" aria-label="Capture mode" data-seg-group="mode">
-            <span class="seg-indicator" aria-hidden="true"></span>
-            <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-mode="sim" id="modeSimBtn">SIM</button>
-            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-mode="pcap" id="modePcapBtn">PCAP</button>
-            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-mode="live" id="modeLiveBtn">LIVE</button>
+        <div class="rail-nav">
+          <div class="rail-group">
+            <span class="rail-group-label">Monitor</span>
+            <button type="button" class="rail-item" data-view="overview" aria-label="Overview" title="Overview">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="9" rx="1" />
+                <rect x="14" y="3" width="7" height="5" rx="1" />
+                <rect x="14" y="12" width="7" height="9" rx="1" />
+                <rect x="3" y="16" width="7" height="5" rx="1" />
+              </svg>
+              <span class="rail-label">Overview</span>
+            </button>
+            <button type="button" class="rail-item" data-view="lab" aria-label="DSP Filter Lab" title="DSP Filter Lab">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+              </svg>
+              <span class="rail-label">DSP Filter Lab</span>
+            </button>
+            <button type="button" class="rail-item" data-view="flows" aria-label="Flow Matrix" title="Flow Matrix">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="8" y1="6" x2="21" y2="6" />
+                <line x1="8" y1="12" x2="21" y2="12" />
+                <line x1="8" y1="18" x2="21" y2="18" />
+                <circle cx="4" cy="6" r="1" />
+                <circle cx="4" cy="12" r="1" />
+                <circle cx="4" cy="18" r="1" />
+              </svg>
+              <span class="rail-label">Flow Matrix</span>
+            </button>
+            <button type="button" class="rail-item" data-view="pcap" aria-label="PCAP Replay" title="PCAP Replay">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="5 3 19 12 5 21 5 3" />
+              </svg>
+              <span class="rail-label">PCAP Replay</span>
+            </button>
           </div>
 
-          <div class="topbar-group" id="simControls">
-            <select id="scenarioSelect" class="sr-only" tabindex="-1" aria-hidden="true">
-              <option value="combined" selected data-dot="critical">Combined (C2 + SYN)</option>
-              <option value="c2_beacon" data-dot="warning">C2 Beacon (2s ↔ 5s)</option>
-              <option value="syn_flood" data-dot="critical">SYN Flood Burst</option>
-              <option value="baseline" data-dot="nominal">Normal Baseline</option>
-            </select>
-            <div class="bd-select" id="scenarioDropdown" data-for="scenarioSelect" aria-label="Simulator scenario"></div>
-
-            <button type="button" class="btn btn-primary" id="simToggleBtn">Stop Sim</button>
-            <button type="button" class="btn btn-warn" id="c2ShiftBtn" title="Shift C2 beacon interval between 2.0s (0.5 Hz) and 5.0s (0.2 Hz)">
+          <div class="rail-group">
+            <span class="rail-group-label">Mitigate</span>
+            <button type="button" class="rail-item" data-view="containment" aria-label="Active Containment" title="Active Containment">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="17 1 21 5 17 9" />
-                <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-                <polyline points="7 23 3 19 7 15" />
-                <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
               </svg>
-              <span>Shift C2</span>
+              <span class="rail-label">Active Containment</span>
+            </button>
+          </div>
+
+          <div class="rail-group">
+            <span class="rail-group-label">Protect</span>
+            <button type="button" class="rail-item" data-view="incidents" aria-label="Incidents &amp; Audit Log" title="Incidents &amp; Audit Log">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="16" y1="13" x2="8" y2="13" />
+                <line x1="16" y1="17" x2="8" y2="17" />
+              </svg>
+              <span class="rail-label">Incidents &amp; Audit Log</span>
             </button>
           </div>
         </div>
 
-        <div class="topbar-group">
-          <div class="conn-pill" id="connPill" role="status" aria-live="polite">
-            <span class="conn-dot" aria-hidden="true"></span>
-            <span id="connLabel">Connecting</span>
+        <div class="rail-footer" id="railFooter">
+          <div class="rail-status-pill">
+            <span class="conn-dot live-dot" aria-hidden="true"></span>
+            <span class="mono" id="railModeTag">SIM</span>
+            <span class="rail-sep" aria-hidden="true">·</span>
+            <span id="railBackendTag">Virtual IPS</span>
+          </div>
+          <div class="rail-uptime mono" id="railUptime">00:00:00</div>
+        </div>
+      </nav>
+
+      <!-- Workspace Area -->
+      <div class="workspace">
+        <!-- Unified Top Command Bar -->
+        <header class="topbar" role="banner">
+          <div class="topbar-group">
+            <h1 class="view-title" id="viewTitle">Overview</h1>
+            <div class="conn-pill" id="connPill" role="status" aria-live="polite">
+              <span class="conn-dot" aria-hidden="true"></span>
+              <span id="connLabel">Connecting</span>
+            </div>
+
+            <div class="segmented" role="radiogroup" aria-label="Capture mode" data-seg-group="mode">
+              <span class="seg-indicator" aria-hidden="true"></span>
+              <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-mode="sim" id="modeSimBtn">SIM</button>
+              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-mode="pcap" id="modePcapBtn">PCAP</button>
+              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-mode="live" id="modeLiveBtn">LIVE</button>
+            </div>
+
+            <div class="segmented segmented-xs" role="radiogroup" aria-label="Analysis window scale" data-seg-group="windowScale">
+              <span class="seg-indicator" aria-hidden="true"></span>
+              <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-window="60">60s</button>
+              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-window="300">300s</button>
+            </div>
           </div>
 
-          <button type="button" class="btn" id="streamPauseBtn" aria-pressed="false" title="Pause or resume incoming telemetry frames">
+          <div class="topbar-group">
+            <button type="button" class="btn" id="testContainBtn" title="Run safe reversible dry-run verification against 198.51.100.250">Test Containment</button>
+            <button type="button" class="btn" id="walkthroughBtn" title="Start 5-step guided workspace tour">Walkthrough</button>
+            <button type="button" class="mode-pill mode-semi" id="containModePill" title="Open Active Containment policy">Semi-Auto</button>
+
+            <button type="button" class="btn" id="streamPauseBtn" aria-pressed="false" title="Pause or resume incoming telemetry frames">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="6" y="4" width="4" height="16" />
+                <rect x="14" y="4" width="4" height="16" />
+              </svg>
+              <span id="streamPauseLabel">Pause</span>
+            </button>
+
+            <button type="button" class="btn btn-icon" id="themeToggleBtn" aria-label="Switch color theme" title="Toggle Dark / Light theme">
+              <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <line x1="12" y1="2" x2="12" y2="4" />
+                <line x1="12" y1="20" x2="12" y2="22" />
+                <line x1="4.93" y1="4.93" x2="6.34" y2="6.34" />
+                <line x1="17.66" y1="17.66" x2="19.07" y2="19.07" />
+                <line x1="2" y1="12" x2="4" y2="12" />
+                <line x1="20" y1="12" x2="22" y2="12" />
+                <line x1="4.93" y1="19.07" x2="6.34" y2="17.66" />
+                <line x1="17.66" y1="6.34" x2="19.07" y2="4.93" />
+              </svg>
+              <svg id="themeIconMoon" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Simulator Controls Bar (hidden on PCAP Replay view or outside SIM mode) -->
+        <section class="mode-bar" id="simControls" aria-label="Simulator scenario controls">
+          <select id="scenarioSelect" class="sr-only" tabindex="-1" aria-hidden="true">
+            <option value="combined" selected data-dot="critical">Combined (C2 + SYN)</option>
+            <option value="c2_beacon" data-dot="warning">C2 Beacon (2s ↔ 5s)</option>
+            <option value="syn_flood" data-dot="critical">SYN Flood Burst</option>
+            <option value="baseline" data-dot="nominal">Normal Baseline</option>
+          </select>
+          <div class="bd-select" id="scenarioDropdown" data-for="scenarioSelect" aria-label="Simulator scenario"></div>
+
+          <button type="button" class="btn btn-primary" id="simToggleBtn">Stop Sim</button>
+          <button type="button" class="btn btn-warn" id="c2ShiftBtn" title="Shift C2 beacon interval between 2.0s (0.5 Hz) and 5.0s (0.2 Hz)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="6" y="4" width="4" height="16" />
-              <rect x="14" y="4" width="4" height="16" />
+              <polyline points="17 1 21 5 17 9" />
+              <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+              <polyline points="7 23 3 19 7 15" />
+              <path d="M21 13v2a4 4 0 0 1-4 4H3" />
             </svg>
-            <span id="streamPauseLabel">Pause</span>
+            <span>Shift C2</span>
           </button>
+          <span class="mode-meta mono" id="simStatusMeta">C2 Sim: 2.0s (0.50 Hz)</span>
+        </section>
 
-          <button type="button" class="btn btn-icon" id="themeToggleBtn" aria-label="Switch color theme" title="Toggle Dark / Light theme">
-            <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4" />
-              <line x1="12" y1="2" x2="12" y2="4" />
-              <line x1="12" y1="20" x2="12" y2="22" />
-              <line x1="4.93" y1="4.93" x2="6.34" y2="6.34" />
-              <line x1="17.66" y1="17.66" x2="19.07" y2="19.07" />
-              <line x1="2" y1="12" x2="4" y2="12" />
-              <line x1="20" y1="12" x2="22" y2="12" />
-              <line x1="4.93" y1="19.07" x2="6.34" y2="17.66" />
-              <line x1="17.66" y1="6.34" x2="19.07" y2="4.93" />
+        <!-- Precision PCAP Replay Scrubber Bar (visible only in PCAP mode) -->
+        <section class="mode-bar hidden" id="pcapBar" aria-label="PCAP replay controls">
+          <input type="file" id="pcapFileInput" accept=".pcap,.pcapng,.cap" class="sr-only" />
+          <button type="button" class="btn" id="pcapUploadBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
             </svg>
-            <svg id="themeIconMoon" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-            </svg>
+            <span>Upload PCAP</span>
           </button>
-        </div>
-      </header>
+          <button type="button" class="btn" id="pcapDemoBtn">Load sample</button>
+          <button type="button" class="btn btn-primary" id="pcapPlayBtn">Play</button>
 
-      <!-- Precision PCAP Replay Scrubber Bar (visible only in PCAP mode) -->
-      <section class="mode-bar hidden" id="pcapBar" aria-label="PCAP replay controls">
-        <input type="file" id="pcapFileInput" accept=".pcap,.pcapng,.cap" class="sr-only" />
-        <button type="button" class="btn" id="pcapUploadBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="17 8 12 3 7 8" />
-            <line x1="12" y1="3" x2="12" y2="15" />
-          </svg>
-          <span>Upload PCAP</span>
-        </button>
-        <button type="button" class="btn" id="pcapDemoBtn">Load sample</button>
-        <button type="button" class="btn btn-primary" id="pcapPlayBtn">Play</button>
-
-        <div class="pcap-timeline scrubber-wrap-focus">
-          <span class="mode-meta mono" id="pcapTimeCur">00:00.0</span>
-          <div class="pcap-track-wrap">
-            <div class="pcap-track-bg">
-              <div class="pcap-track-fill" id="pcapTrackFill"></div>
-              <div class="pcap-ticks" id="pcapTicks" aria-hidden="true"></div>
-              <div class="scrubber-thumb-vis" id="pcapThumbVis" aria-hidden="true"></div>
-            </div>
-            <label for="pcapScrubber" class="sr-only">PCAP replay position</label>
-            <input type="range" id="pcapScrubber" class="scrubber-range" min="0" max="60" step="0.5" value="60" />
-          </div>
-          <span class="mode-meta mono" id="pcapTimeDur">01:00.0</span>
-        </div>
-
-        <div class="segmented" role="radiogroup" aria-label="Replay speed" data-seg-group="speed">
-          <span class="seg-indicator" aria-hidden="true"></span>
-          <button type="button" class="seg-btn pcap-speed" role="radio" aria-checked="false" data-speed="0.5">0.5x</button>
-          <button type="button" class="seg-btn pcap-speed active" role="radio" aria-checked="true" data-speed="1">1x</button>
-          <button type="button" class="seg-btn pcap-speed" role="radio" aria-checked="false" data-speed="2">2x</button>
-          <button type="button" class="seg-btn pcap-speed" role="radio" aria-checked="false" data-speed="5">5x</button>
-        </div>
-
-        <span class="mode-meta mono" id="pcapFileLabel">No capture loaded</span>
-      </section>
-
-      <!-- Live NIC Bar (visible only in LIVE mode) -->
-      <section class="mode-bar hidden" id="liveBar" aria-label="Live capture status">
-        <span class="live-lock-badge">
-          <span class="live-lock-dot" aria-hidden="true"></span>
-          <span>LIVE LOCKED</span>
-        </span>
-        <span class="mode-meta" id="liveStatusText">Real-time NIC stream — timeline seeking disabled</span>
-        <label for="liveIfaceSelect" class="sr-only">Network interface</label>
-        <select id="liveIfaceSelect" class="select-ctrl hidden" aria-label="Network interface"></select>
-        <button type="button" class="btn" id="liveRestartBtn">Reconnect NIC</button>
-      </section>
-
-      <!-- Main Edge-to-Edge Workbench -->
-      <div class="workbench">
-        <main class="main-pane">
-          <!-- Slim KPI Stat Strip -->
-          <section class="kpi-strip" aria-label="Key telemetry metrics">
-            <div class="kpi-cell" id="kpiRateCell">
-              <span class="kpi-label">Packet Rate</span>
-              <div class="kpi-value-row">
-                <span class="kpi-value" id="kpiPacketRate">0.0</span>
-                <span class="kpi-unit">pkt/s</span>
+          <div class="pcap-timeline scrubber-wrap-focus">
+            <span class="mode-meta mono" id="pcapTimeCur">00:00.0</span>
+            <div class="pcap-track-wrap">
+              <div class="pcap-track-bg">
+                <div class="pcap-track-fill" id="pcapTrackFill"></div>
+                <div class="pcap-ticks" id="pcapTicks" aria-hidden="true"></div>
+                <div class="scrubber-thumb-vis" id="pcapThumbVis" aria-hidden="true"></div>
               </div>
-              <span class="kpi-sub mono" id="kpiByteRate">0 B/s</span>
+              <label for="pcapScrubber" class="sr-only">PCAP replay position</label>
+              <input type="range" id="pcapScrubber" class="scrubber-range" min="0" max="60" step="0.5" value="60" />
             </div>
-
-            <div class="kpi-cell" id="kpiFlowsCell">
-              <span class="kpi-label">Active Flows</span>
-              <div class="kpi-value-row">
-                <span class="kpi-value" id="kpiActiveFlows">0</span>
-                <span class="kpi-unit">5-tuple</span>
-              </div>
-              <span class="kpi-sub mono" id="kpiTotalPkts">0 pkts captured</span>
-            </div>
-
-            <div class="kpi-cell" id="kpiPScoreCell">
-              <span class="kpi-label">Peak P-Score</span>
-              <div class="kpi-value-row">
-                <span class="kpi-value" id="kpiMaxPScore">0.0</span>
-                <span class="kpi-unit">/ 100</span>
-              </div>
-              <span class="kpi-sub" id="kpiBeaconSummary">No beacons flagged</span>
-            </div>
-
-            <div class="kpi-cell" id="kpiEntropyCell">
-              <span class="kpi-label">Spectral Entropy</span>
-              <div class="kpi-value-row">
-                <span class="kpi-value" id="kpiEntropy">1.00</span>
-                <span class="kpi-unit">H</span>
-              </div>
-              <span class="kpi-sub mono" id="kpiDomFreq">f0 = 0.00 Hz</span>
-            </div>
-
-            <div class="kpi-cell" id="kpiSynCell">
-              <span class="kpi-label">SYN / SYN-ACK</span>
-              <div class="kpi-value-row">
-                <span class="kpi-value" id="kpiSynRatio">0.0</span>
-                <span class="kpi-unit">ratio</span>
-              </div>
-              <span class="kpi-sub mono" id="kpiSynDetail">0 SYN-only</span>
-            </div>
-          </section>
-
-          <!-- Stacked Severity & Spectral Band Occupancy Meters -->
-          <section class="meters-strip" aria-label="Severity and spectral band occupancy">
-            <div class="meter-group">
-              <span class="meter-label">Severity Mix</span>
-              <div class="stacked-bar" role="img" aria-label="Flow severity breakdown" id="severityBar">
-                <div class="bar-seg sev-ok" id="sevSegOk" style="width:100%"></div>
-                <div class="bar-seg sev-warn" id="sevSegWarn" style="width:0%"></div>
-                <div class="bar-seg sev-crit" id="sevSegCrit" style="width:0%"></div>
-              </div>
-              <div class="meter-readout" id="severityReadout">
-                <span><span class="meter-dot ok"></span>0</span>
-                <span><span class="meter-dot warn"></span>0</span>
-                <span><span class="meter-dot crit"></span>0</span>
-              </div>
-            </div>
-
-            <div class="meter-group">
-              <span class="meter-label">Band Occupancy</span>
-              <div class="stacked-bar" role="img" aria-label="Spectral energy distribution by band" id="bandBar">
-                <div class="bar-seg band-low" id="bandSegLow" style="width:33%"></div>
-                <div class="bar-seg band-mid" id="bandSegMid" style="width:34%"></div>
-                <div class="bar-seg band-high" id="bandSegHigh" style="width:33%"></div>
-              </div>
-              <div class="meter-readout" id="bandReadout">
-                <span><span class="meter-dot low"></span>L 0%</span>
-                <span><span class="meter-dot mid"></span>M 0%</span>
-                <span><span class="meter-dot high"></span>H 0%</span>
-              </div>
-            </div>
-          </section>
-
-          <!-- Cross-Panel Bidirectional Sync Bar -->
-          <div class="sync-strip hidden" id="syncStrip">
-            <div class="sync-items">
-              <span class="sync-tag" id="syncFlowTag"></span>
-              <span class="sync-tag" id="syncPeakTag"></span>
-            </div>
-            <div class="panel-actions">
-              <button type="button" class="btn btn-sm" id="clearPeakBtn">Clear Peak</button>
-              <button type="button" class="btn btn-sm" id="resetScopeBtn">Reset to Global</button>
-            </div>
+            <span class="mode-meta mono" id="pcapTimeDur">01:00.0</span>
           </div>
 
-          <!-- Split Analyzer Row: Waveform + Frequency Spectrum -->
-          <section class="charts-row" aria-label="Time and frequency analyzers">
-            <article class="plot-panel">
-              <div class="panel-header">
-                <div class="panel-title-group">
-                  <h2 class="panel-title">Time-Domain Waveform</h2>
-                  <span class="panel-meta" id="waveformMeta">Aggregate · 10 Hz</span>
-                </div>
-                <div class="panel-actions">
-                  <span class="legend-inline" aria-hidden="true">
-                    <span class="legend-swatch"><span class="swatch-line raw"></span>Raw</span>
-                    <span class="legend-swatch"><span class="swatch-line"></span>Filtered</span>
-                  </span>
-                  <button type="button" class="btn btn-sm btn-icon" id="waveZoomIn" aria-label="Zoom in waveform" title="Zoom in">+</button>
-                  <button type="button" class="btn btn-sm btn-icon" id="waveZoomOut" aria-label="Zoom out waveform" title="Zoom out">−</button>
-                  <button type="button" class="btn btn-sm" id="waveReset" title="Reset waveform zoom">1:1</button>
-                </div>
-              </div>
-              <div class="canvas-wrap" id="waveformWrap">
-                <canvas id="waveformCanvas" aria-label="Time-domain packet rate waveform chart"></canvas>
-                <div class="plot-tooltip hidden" id="waveformTooltip"></div>
-              </div>
-            </article>
-
-            <article class="plot-panel">
-              <div class="panel-header">
-                <div class="panel-title-group">
-                  <h2 class="panel-title">Frequency Spectrum</h2>
-                  <span class="panel-meta" id="spectrumMeta">Welch PSD · click peak to match flows</span>
-                </div>
-                <div class="panel-actions">
-                  <span class="legend-inline" aria-hidden="true">
-                    <span class="legend-swatch"><span class="swatch-line floor"></span>Floor</span>
-                  </span>
-                </div>
-              </div>
-              <div class="canvas-wrap" id="spectrumWrap">
-                <canvas id="spectrumCanvas" aria-label="Frequency spectrum chart"></canvas>
-                <div class="plot-tooltip hidden" id="spectrumTooltip"></div>
-              </div>
-            </article>
-          </section>
-
-          <!-- Full-Width STFT Waterfall Spectrogram -->
-          <section class="plot-panel waterfall-panel" aria-label="STFT Waterfall Spectrogram">
-            <div class="panel-header">
-              <div class="panel-title-group">
-                <h2 class="panel-title">STFT Waterfall Spectrogram</h2>
-                <span class="panel-meta" id="waterfallMeta">Time × Frequency · dB/Hz</span>
-              </div>
-              <div class="panel-actions">
-                <div class="segmented segmented-xs" role="radiogroup" aria-label="Analysis window scale" data-seg-group="windowScale">
-                  <span class="seg-indicator" aria-hidden="true"></span>
-                  <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-window="60">60s</button>
-                  <button type="button" class="seg-btn" role="radio" aria-checked="false" data-window="300">300s</button>
-                </div>
-                <span class="panel-meta" id="c2Indicator">C2 Sim: 2.0s (0.50 Hz)</span>
-              </div>
-            </div>
-            <div class="canvas-wrap waterfall-wrap" id="waterfallWrap">
-              <canvas id="waterfallCanvas" aria-label="Short-time Fourier transform waterfall spectrogram"></canvas>
-              <div class="plot-tooltip hidden" id="waterfallTooltip"></div>
-            </div>
-          </section>
-
-          <!-- Live 5-Tuple Flow Matrix -->
-          <section class="flows-section" aria-label="Active 5-tuple network flows">
-            <div class="flows-toolbar">
-              <div class="filter-tabs" role="tablist" aria-label="Filter flows by status">
-                <button type="button" class="tab-chip active" role="tab" aria-selected="true" data-filter="all">All</button>
-                <button type="button" class="tab-chip" role="tab" aria-selected="false" data-filter="critical">Critical</button>
-                <button type="button" class="tab-chip" role="tab" aria-selected="false" data-filter="warning">Suspect</button>
-                <button type="button" class="tab-chip" role="tab" aria-selected="false" data-filter="normal">Normal</button>
-              </div>
-
-              <div class="topbar-group">
-                <label for="flowSearch" class="sr-only">Search flows</label>
-                <input type="search" id="flowSearch" class="input-ctrl" placeholder="Filter IP, port, proto..." />
-                <span class="panel-meta" id="flowCountLabel">0 flows</span>
-              </div>
-            </div>
-
-            <div class="table-scroll">
-              <table class="flow-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Flow (src → dst:port/proto)</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" class="num">P-Score</th>
-                    <th scope="col" class="num">Dom Freq</th>
-                    <th scope="col" class="num">Rate</th>
-                    <th scope="col" class="num">IAT CV</th>
-                    <th scope="col" class="num">SYN / SA</th>
-                    <th scope="col">Cluster</th>
-                    <th scope="col" class="num">Action</th>
-                  </tr>
-                </thead>
-                <tbody id="flowTableBody">
-                  <tr>
-                    <td colspan="9" class="empty-state">Waiting for telemetry stream...</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </main>
-
-        <!-- Right Instrument Dock -->
-        <aside class="dock" aria-label="DSP lab, containment, and clusters">
-          <div class="dock-tabs" role="tablist" aria-label="Inspector tabs">
-            <button type="button" class="dock-tab active" role="tab" aria-selected="true" data-tab="lab">DSP Lab</button>
-            <button type="button" class="dock-tab" role="tab" aria-selected="false" data-tab="containment">Containment</button>
-            <button type="button" class="dock-tab" role="tab" aria-selected="false" data-tab="clusters">Clusters &amp; Alerts</button>
+          <div class="segmented" role="radiogroup" aria-label="Replay speed" data-seg-group="speed">
+            <span class="seg-indicator" aria-hidden="true"></span>
+            <button type="button" class="seg-btn pcap-speed" role="radio" aria-checked="false" data-speed="0.5">0.5x</button>
+            <button type="button" class="seg-btn pcap-speed active" role="radio" aria-checked="true" data-speed="1">1x</button>
+            <button type="button" class="seg-btn pcap-speed" role="radio" aria-checked="false" data-speed="2">2x</button>
+            <button type="button" class="seg-btn pcap-speed" role="radio" aria-checked="false" data-speed="5">5x</button>
           </div>
 
-          <div class="dock-body">
-            <!-- Tab 1: DSP Filter Lab -->
-            <div class="dock-panel active" id="tab-lab" role="tabpanel">
-              <div class="dock-section">
-                <h3 class="dock-section-title">Spectral Estimator</h3>
-                <div class="segmented segmented-full" role="radiogroup" aria-label="Spectrum method" data-seg-group="method">
-                  <span class="seg-indicator" aria-hidden="true"></span>
-                  <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-method="welch">Welch PSD</button>
-                  <button type="button" class="seg-btn" role="radio" aria-checked="false" data-method="fft">Raw FFT</button>
-                  <button type="button" class="seg-btn" role="radio" aria-checked="false" data-method="lomb_scargle">Lomb-Scargle</button>
-                </div>
+          <span class="mode-meta mono" id="pcapFileLabel">No capture loaded</span>
+        </section>
 
-                <div class="field-row">
+        <!-- Live NIC Bar (visible only in LIVE mode) -->
+        <section class="mode-bar hidden" id="liveBar" aria-label="Live capture status">
+          <span class="live-lock-badge">
+            <span class="live-lock-dot" aria-hidden="true"></span>
+            <span>LIVE LOCKED</span>
+          </span>
+          <span class="mode-meta" id="liveStatusText">Real-time NIC stream — timeline seeking disabled</span>
+          <label for="liveIfaceSelect" class="sr-only">Network interface</label>
+          <select id="liveIfaceSelect" class="select-ctrl hidden" aria-label="Network interface"></select>
+          <button type="button" class="btn" id="liveRestartBtn">Reconnect NIC</button>
+        </section>
+
+        <!-- Multi-View Container -->
+        <div class="views" id="viewsContainer">
+          <!-- VIEW 1: Overview (3-card top + 2-card bottom grid) -->
+          <section class="view view-overview active" id="view-overview" data-title="Overview" aria-label="Security overview">
+            <div class="ov-grid">
+              <!-- Card 1: Traffic & Signal Telemetry -->
+              <article class="ov-card" id="ovTrafficCard">
+                <header class="ov-card-head">
+                  <div>
+                    <span class="eyebrow">Telemetry</span>
+                    <h2 class="panel-title">Traffic &amp; Signal Telemetry</h2>
+                  </div>
+                  <span class="panel-meta mono" id="ovSparkMeta">10 Hz · 30s</span>
+                </header>
+                <div class="ov-kpi-row">
+                  <div class="kpi-value-row">
+                    <span class="ov-big-kpi mono" id="ovPacketRate">0.0</span>
+                    <span class="kpi-unit">pkt/s</span>
+                  </div>
+                  <span class="panel-meta mono" id="ovByteRate">0 B/s</span>
+                </div>
+                <div class="canvas-wrap ov-spark-wrap">
+                  <canvas id="ovSparkCanvas" aria-label="30-second packet rate sparkline"></canvas>
+                </div>
+                <div class="ov-proto-block">
+                  <div class="stacked-bar" id="ovProtoBar" role="img" aria-label="Protocol mix">
+                    <div class="bar-seg proto-tcp" id="ovProtoTcp" style="width:0%"></div>
+                    <div class="bar-seg proto-udp" id="ovProtoUdp" style="width:0%"></div>
+                    <div class="bar-seg proto-icmp" id="ovProtoIcmp" style="width:0%"></div>
+                    <div class="bar-seg proto-other" id="ovProtoOther" style="width:0%"></div>
+                  </div>
+                  <div class="meter-readout ov-proto-readout" id="ovProtoReadout">
+                    <span><span class="meter-dot proto-tcp-dot"></span>TCP 0%</span>
+                    <span><span class="meter-dot proto-udp-dot"></span>UDP 0%</span>
+                    <span><span class="meter-dot proto-icmp-dot"></span>ICMP 0%</span>
+                    <span><span class="meter-dot proto-other-dot"></span>Other 0%</span>
+                  </div>
+                </div>
+                <div class="ov-foot-line mono" id="ovSynLine">SYN-only 0 · SYN-ACK 0 · ratio 0.0×</div>
+              </article>
+
+              <!-- Card 2: Active Threats & Mitigations -->
+              <article class="ov-card" id="ovThreatsCard">
+                <header class="ov-card-head">
+                  <div>
+                    <span class="eyebrow">Priority Queue</span>
+                    <h2 class="panel-title">Active Threats &amp; Mitigations</h2>
+                  </div>
+                  <span class="badge badge-neutral mono" id="ovThreatCount">0</span>
+                </header>
+                <div class="ov-scroll">
+                  <ul class="threat-list" id="ovThreatList">
+                    <li class="empty-state">Waiting for telemetry stream...</li>
+                  </ul>
+                </div>
+              </article>
+
+              <!-- Card 3: Containment & Findings Summary -->
+              <article class="ov-card" id="ovSummaryCard">
+                <header class="ov-card-head">
+                  <div>
+                    <span class="eyebrow">Posture</span>
+                    <h2 class="panel-title">Containment &amp; Findings</h2>
+                  </div>
+                  <span class="panel-meta" id="ovFindingsTag">Live state</span>
+                </header>
+                <div class="ov-stat-grid">
+                  <div class="ov-stat">
+                    <span class="kpi-label">Active Drops</span>
+                    <span class="ov-stat-val mono text-crit" id="ovDropCount">0</span>
+                  </div>
+                  <div class="ov-stat">
+                    <span class="kpi-label">Rate-Limits</span>
+                    <span class="ov-stat-val mono text-shape" id="ovShapeCount">0</span>
+                  </div>
+                  <div class="ov-stat">
+                    <span class="kpi-label">Intercepted Pkts</span>
+                    <span class="ov-stat-val mono text-ok" id="ovInterceptedCount">0</span>
+                  </div>
+                  <div class="ov-stat">
+                    <span class="kpi-label">Flagged Flows</span>
+                    <span class="ov-stat-val mono" id="ovFlowHealth">0 / 0</span>
+                  </div>
+                </div>
+                <!-- Enforcement Breakdown Ring -->
+                <div class="enforce-ring-row">
+                  <svg class="enforce-ring" viewBox="0 0 84 84" id="ovEnforceRing" aria-label="Enforcement posture ring">
+                    <circle cx="42" cy="42" r="32" fill="none" stroke="var(--bg-elevated)" stroke-width="10" />
+                    <circle cx="42" cy="42" r="32" fill="none" stroke="var(--badge-system-text)" stroke-opacity="0.42" stroke-width="10" stroke-dasharray="201.06 201.06" stroke-dashoffset="0" id="ringMonitor" transform="rotate(-90 42 42)" />
+                    <circle cx="42" cy="42" r="32" fill="none" stroke="var(--accent-harmonic)" stroke-width="10" stroke-dasharray="0 201.06" stroke-dashoffset="0" id="ringShape" transform="rotate(-90 42 42)" />
+                    <circle cx="42" cy="42" r="32" fill="none" stroke="var(--accent-critical)" stroke-width="10" stroke-dasharray="0 201.06" stroke-dashoffset="0" id="ringDrop" transform="rotate(-90 42 42)" />
+                    <text x="42" y="42" text-anchor="middle" class="ring-center-text mono" id="ringCenterPct">0</text>
+                    <text x="42" y="53" text-anchor="middle" style="font-size:8px;fill:var(--text-muted);font-family:var(--font-sans);">enforced</text>
+                  </svg>
+                  <div class="enforce-legend">
+                    <div class="enforce-legend-item">
+                      <span class="meter-dot crit"></span>
+                      <span class="enforce-lbl">Drop Isolated</span>
+                      <span class="mono enforce-num" id="ringLegendDrop">0</span>
+                    </div>
+                    <div class="enforce-legend-item">
+                      <span class="meter-dot shape"></span>
+                      <span class="enforce-lbl">Rate-Shaped</span>
+                      <span class="mono enforce-num" id="ringLegendShape">0</span>
+                    </div>
+                    <div class="enforce-legend-item">
+                      <span class="meter-dot" style="background:var(--badge-system-text);opacity:0.65;"></span>
+                      <span class="enforce-lbl">Monitoring</span>
+                      <span class="mono enforce-num" id="ringLegendMon">0</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="ov-empty-box hidden" id="ovSummaryEmpty">
+                  <span class="ov-empty-msg">No active critical threats</span>
+                  <div class="ov-empty-actions">
+                    <button type="button" class="btn btn-sm" id="ovStartSimBtn">Run SIM</button>
+                    <button type="button" class="btn btn-sm" id="ovTestBtn">Test Containment</button>
+                  </div>
+                </div>
+              </article>
+
+              <!-- Bottom Left: Active Defense & Countermeasures Log -->
+              <article class="ov-card ov-card-span2" id="ovLogCard">
+                <header class="ov-card-head">
+                  <div>
+                    <span class="eyebrow">Countermeasures</span>
+                    <h2 class="panel-title">Active Defense &amp; Countermeasures</h2>
+                  </div>
+                  <button type="button" class="btn btn-sm" data-goto-view="incidents">Open Audit Log</button>
+                </header>
+                <div class="ov-scroll">
+                  <ul class="defense-log" id="ovDefenseLog">
+                    <li class="empty-state">No containment events recorded yet.</li>
+                  </ul>
+                </div>
+              </article>
+
+              <!-- Bottom Right: Protection & Engine Status -->
+              <article class="ov-card" id="ovStatusCard">
+                <header class="ov-card-head">
+                  <div>
+                    <span class="eyebrow">Engine</span>
+                    <h2 class="panel-title">Protection &amp; Engine Status</h2>
+                  </div>
+                  <span class="badge badge-neutral mono" id="ovScale">60s Micro</span>
+                </header>
+                <div class="ov-status-body">
                   <div class="field">
-                    <label for="windowFnSelect">Window</label>
-                    <select id="windowFnSelect" class="select-ctrl">
-                      <option value="hann" selected>Hann</option>
-                      <option value="hamming">Hamming</option>
-                      <option value="blackman">Blackman</option>
-                      <option value="flattop">Flat-top</option>
-                      <option value="rect">Rectangular</option>
+                    <span class="field-label">Containment Mode</span>
+                    <div class="segmented segmented-full" role="radiogroup" aria-label="Containment mode" data-seg-group="containModeOv">
+                      <span class="seg-indicator" aria-hidden="true"></span>
+                      <button type="button" class="seg-btn" role="radio" aria-checked="false" data-cmode="monitor">Monitor</button>
+                      <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-cmode="semi_auto">Semi-Auto</button>
+                      <button type="button" class="seg-btn" role="radio" aria-checked="false" data-cmode="armed_auto">Armed</button>
+                    </div>
+                  </div>
+                  <div class="status-kv">
+                    <span class="status-k">Backend</span>
+                    <span class="status-v mono" id="ovBackend">Virtual IPS</span>
+                  </div>
+                  <div class="status-kv">
+                    <label class="status-k" for="ovTtlSelect">Auto-Expiry TTL</label>
+                    <select id="ovTtlSelect" class="select-ctrl select-compact mono">
+                      <option value="0">Never</option>
+                      <option value="60">60s</option>
+                      <option value="300" selected>300s</option>
+                      <option value="900">900s</option>
                     </select>
                   </div>
-                  <div class="field">
-                    <label for="detrendSelect">Detrend</label>
-                    <select id="detrendSelect" class="select-ctrl">
-                      <option value="linear" selected>Linear</option>
-                      <option value="mean">Mean (DC)</option>
-                      <option value="none">None</option>
-                    </select>
+                  <div class="safety-strip" id="ovSafetySummary">
+                    <div class="safety-strip-info">
+                      <span class="meter-dot ok"></span>
+                      <span>Allowlist Guard · Active</span>
+                    </div>
+                    <button type="button" class="btn btn-sm mono" id="ovAllowCount" data-goto-view="containment">0 entries</button>
+                  </div>
+                  <div class="ov-quick-actions">
+                    <button type="button" class="btn" data-goto-view="lab">Open DSP Lab</button>
+                    <button type="button" class="btn btn-danger" id="ovReleaseAllBtn">Release All Rules</button>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <!-- VIEW 2: DSP Filter Lab (Full-Width RF Instrument) -->
+          <section class="view view-lab" id="view-lab" data-title="DSP Filter Lab" aria-label="DSP Filter Lab">
+            <div class="workbench">
+              <main class="main-pane">
+                <!-- Slim KPI Stat Strip -->
+                <section class="kpi-strip" aria-label="Key telemetry metrics">
+                  <div class="kpi-cell" id="kpiRateCell">
+                    <span class="kpi-label">Packet Rate</span>
+                    <div class="kpi-value-row">
+                      <span class="kpi-value" id="kpiPacketRate">0.0</span>
+                      <span class="kpi-unit">pkt/s</span>
+                    </div>
+                    <span class="kpi-sub mono" id="kpiByteRate">0 B/s</span>
+                  </div>
+
+                  <div class="kpi-cell" id="kpiFlowsCell">
+                    <span class="kpi-label">Active Flows</span>
+                    <div class="kpi-value-row">
+                      <span class="kpi-value" id="kpiActiveFlows">0</span>
+                      <span class="kpi-unit">5-tuple</span>
+                    </div>
+                    <span class="kpi-sub mono" id="kpiTotalPkts">0 pkts captured</span>
+                  </div>
+
+                  <div class="kpi-cell" id="kpiPScoreCell">
+                    <span class="kpi-label">Peak P-Score</span>
+                    <div class="kpi-value-row">
+                      <span class="kpi-value" id="kpiMaxPScore">0.0</span>
+                      <span class="kpi-unit">/ 100</span>
+                    </div>
+                    <span class="kpi-sub" id="kpiBeaconSummary">No beacons flagged</span>
+                  </div>
+
+                  <div class="kpi-cell" id="kpiEntropyCell">
+                    <span class="kpi-label">Spectral Entropy</span>
+                    <div class="kpi-value-row">
+                      <span class="kpi-value" id="kpiEntropy">1.00</span>
+                      <span class="kpi-unit">H</span>
+                    </div>
+                    <span class="kpi-sub mono" id="kpiDomFreq">f0 = 0.00 Hz</span>
+                  </div>
+
+                  <div class="kpi-cell" id="kpiSynCell">
+                    <span class="kpi-label">SYN / SYN-ACK</span>
+                    <div class="kpi-value-row">
+                      <span class="kpi-value" id="kpiSynRatio">0.0</span>
+                      <span class="kpi-unit">ratio</span>
+                    </div>
+                    <span class="kpi-sub mono" id="kpiSynDetail">0 SYN-only</span>
+                  </div>
+                </section>
+
+                <!-- Stacked Severity & Spectral Band Occupancy Meters -->
+                <section class="meters-strip" aria-label="Severity and spectral band occupancy">
+                  <div class="meter-group">
+                    <span class="meter-label">Severity Mix</span>
+                    <div class="stacked-bar" role="img" aria-label="Flow severity breakdown" id="severityBar">
+                      <div class="bar-seg sev-ok" id="sevSegOk" style="width:100%"></div>
+                      <div class="bar-seg sev-warn" id="sevSegWarn" style="width:0%"></div>
+                      <div class="bar-seg sev-crit" id="sevSegCrit" style="width:0%"></div>
+                    </div>
+                    <div class="meter-readout" id="severityReadout">
+                      <span><span class="meter-dot ok"></span>0</span>
+                      <span><span class="meter-dot warn"></span>0</span>
+                      <span><span class="meter-dot crit"></span>0</span>
+                    </div>
+                  </div>
+
+                  <div class="meter-group">
+                    <span class="meter-label">Band Occupancy</span>
+                    <div class="stacked-bar" role="img" aria-label="Spectral energy distribution by band" id="bandBar">
+                      <div class="bar-seg band-low" id="bandSegLow" style="width:33%"></div>
+                      <div class="bar-seg band-mid" id="bandSegMid" style="width:34%"></div>
+                      <div class="bar-seg band-high" id="bandSegHigh" style="width:33%"></div>
+                    </div>
+                    <div class="meter-readout" id="bandReadout">
+                      <span><span class="meter-dot low"></span>L 0%</span>
+                      <span><span class="meter-dot mid"></span>M 0%</span>
+                      <span><span class="meter-dot high"></span>H 0%</span>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- Cross-Panel Bidirectional Sync Bar -->
+                <div class="sync-strip hidden" id="syncStrip">
+                  <div class="sync-items">
+                    <span class="sync-tag" id="syncFlowTag"></span>
+                    <span class="sync-tag" id="syncPeakTag"></span>
+                  </div>
+                  <div class="panel-actions">
+                    <button type="button" class="btn btn-sm" id="clearPeakBtn">Clear Peak</button>
+                    <button type="button" class="btn btn-sm" id="resetScopeBtn">Reset to Global</button>
                   </div>
                 </div>
 
-                <div class="field-row">
-                  <div class="field">
-                    <label for="fsInput">Sample Rate (Hz)</label>
-                    <input type="number" id="fsInput" class="input-ctrl mono" min="2" max="50" step="1" value="10" />
+                <!-- Split Analyzer Row: Waveform + Frequency Spectrum -->
+                <section class="charts-row" aria-label="Time and frequency analyzers">
+                  <article class="plot-panel">
+                    <div class="panel-header">
+                      <div class="panel-title-group">
+                        <h2 class="panel-title">Time-Domain Waveform</h2>
+                        <span class="panel-meta" id="waveformMeta">Aggregate · 10 Hz</span>
+                      </div>
+                      <div class="panel-actions">
+                        <span class="legend-inline" aria-hidden="true">
+                          <span class="legend-swatch"><span class="swatch-line raw"></span>Raw</span>
+                          <span class="legend-swatch"><span class="swatch-line"></span>Filtered</span>
+                        </span>
+                        <button type="button" class="btn btn-sm btn-icon" id="waveZoomIn" aria-label="Zoom in waveform" title="Zoom in">+</button>
+                        <button type="button" class="btn btn-sm btn-icon" id="waveZoomOut" aria-label="Zoom out waveform" title="Zoom out">−</button>
+                        <button type="button" class="btn btn-sm" id="waveReset" title="Reset waveform zoom">1:1</button>
+                      </div>
+                    </div>
+                    <div class="canvas-wrap" id="waveformWrap">
+                      <canvas id="waveformCanvas" aria-label="Time-domain packet rate waveform chart"></canvas>
+                      <div class="plot-tooltip hidden" id="waveformTooltip"></div>
+                    </div>
+                  </article>
+
+                  <article class="plot-panel">
+                    <div class="panel-header">
+                      <div class="panel-title-group">
+                        <h2 class="panel-title">Frequency Spectrum</h2>
+                        <span class="panel-meta" id="spectrumMeta">Welch PSD · click peak to match flows</span>
+                      </div>
+                      <div class="panel-actions">
+                        <span class="legend-inline" aria-hidden="true">
+                          <span class="legend-swatch"><span class="swatch-line floor"></span>Floor</span>
+                        </span>
+                      </div>
+                    </div>
+                    <div class="canvas-wrap" id="spectrumWrap">
+                      <canvas id="spectrumCanvas" aria-label="Frequency spectrum chart"></canvas>
+                      <div class="plot-tooltip hidden" id="spectrumTooltip"></div>
+                    </div>
+                  </article>
+                </section>
+
+                <!-- Full-Width STFT Waterfall Spectrogram -->
+                <section class="plot-panel waterfall-panel" aria-label="STFT Waterfall Spectrogram">
+                  <div class="panel-header">
+                    <div class="panel-title-group">
+                      <h2 class="panel-title">STFT Waterfall Spectrogram</h2>
+                      <span class="panel-meta" id="waterfallMeta">Time × Frequency · dB/Hz</span>
+                    </div>
+                    <div class="panel-actions">
+                      <span class="panel-meta" id="c2Indicator">C2 Sim: 2.0s (0.50 Hz)</span>
+                    </div>
                   </div>
-                  <div class="field">
-                    <label for="winSecInput">Window (sec)</label>
-                    <input type="number" id="winSecInput" class="input-ctrl mono" min="10" max="300" step="10" value="60" />
+                  <div class="canvas-wrap waterfall-wrap" id="waterfallWrap">
+                    <canvas id="waterfallCanvas" aria-label="Short-time Fourier transform waterfall spectrogram"></canvas>
+                    <div class="plot-tooltip hidden" id="waterfallTooltip"></div>
+                  </div>
+                </section>
+              </main>
+
+              <!-- Right DSP Controls Dock -->
+              <aside class="dock" aria-label="DSP Filter Lab controls">
+                <div class="dock-body">
+                  <div class="dock-panel active" id="tab-lab">
+                    <div class="dock-section">
+                      <h3 class="dock-section-title">Spectral Estimator</h3>
+                      <div class="segmented segmented-full" role="radiogroup" aria-label="Spectrum method" data-seg-group="method">
+                        <span class="seg-indicator" aria-hidden="true"></span>
+                        <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-method="welch">Welch PSD</button>
+                        <button type="button" class="seg-btn" role="radio" aria-checked="false" data-method="fft">Raw FFT</button>
+                        <button type="button" class="seg-btn" role="radio" aria-checked="false" data-method="lomb_scargle">Lomb-Scargle</button>
+                      </div>
+
+                      <div class="field-row">
+                        <div class="field">
+                          <label for="windowFnSelect">Window</label>
+                          <select id="windowFnSelect" class="select-ctrl">
+                            <option value="hann" selected>Hann</option>
+                            <option value="hamming">Hamming</option>
+                            <option value="blackman">Blackman</option>
+                            <option value="flattop">Flat-top</option>
+                            <option value="rect">Rectangular</option>
+                          </select>
+                        </div>
+                        <div class="field">
+                          <label for="detrendSelect">Detrend</label>
+                          <select id="detrendSelect" class="select-ctrl">
+                            <option value="linear" selected>Linear</option>
+                            <option value="mean">Mean (DC)</option>
+                            <option value="none">None</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div class="field-row">
+                        <div class="field">
+                          <label for="fsInput">Sample Rate (Hz)</label>
+                          <input type="number" id="fsInput" class="input-ctrl mono" min="2" max="50" step="1" value="10" />
+                        </div>
+                        <div class="field">
+                          <label for="winSecInput">Window (sec)</label>
+                          <input type="number" id="winSecInput" class="input-ctrl mono" min="10" max="300" step="10" value="60" />
+                        </div>
+                      </div>
+
+                      <div class="field">
+                        <label for="metricSelect">Signal Quantity</label>
+                        <select id="metricSelect" class="select-ctrl">
+                          <option value="count" selected>Packet Count / Bin</option>
+                          <option value="bytes">Payload Bytes / Bin</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div class="dock-section">
+                      <h3 class="dock-section-title">
+                        <span>Butterworth Filter</span>
+                        <span class="panel-meta mono" id="nyquistLabel">Nyq 5.0 Hz</span>
+                      </h3>
+
+                      <div class="field-row">
+                        <div class="field">
+                          <span class="field-label">Response</span>
+                          <select id="filterTypeSelect" class="sr-only" tabindex="-1" aria-hidden="true">
+                            <option value="none" selected data-dot="neutral">Bypass</option>
+                            <option value="lowpass" data-dot="info">Lowpass</option>
+                            <option value="highpass" data-dot="info">Highpass</option>
+                            <option value="bandpass" data-dot="nominal">Bandpass</option>
+                            <option value="bandstop" data-dot="warning">Bandstop</option>
+                          </select>
+                          <div class="bd-select bd-select-block" id="filterTypeDropdown" data-for="filterTypeSelect" aria-label="Butterworth filter response"></div>
+                        </div>
+                        <div class="field">
+                          <label for="filterOrderSelect">Order</label>
+                          <select id="filterOrderSelect" class="select-ctrl mono">
+                            <option value="2">2nd</option>
+                            <option value="4" selected>4th</option>
+                            <option value="6">6th</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div class="field" id="lowCutField">
+                        <label for="lowCutRange">
+                          <span>Low Cutoff</span>
+                          <span class="mono" id="lowCutVal">0.08 Hz</span>
+                        </label>
+                        <input type="range" id="lowCutRange" class="range-ctrl" min="0.02" max="4.5" step="0.02" value="0.08" />
+                      </div>
+
+                      <div class="field" id="highCutField">
+                        <label for="highCutRange">
+                          <span>High Cutoff</span>
+                          <span class="mono" id="highCutVal">2.50 Hz</span>
+                        </label>
+                        <input type="range" id="highCutRange" class="range-ctrl" min="0.08" max="4.8" step="0.02" value="2.50" />
+                      </div>
+
+                      <div class="dock-actions">
+                        <button type="button" class="btn btn-primary" id="applyDspBtn">Apply DSP</button>
+                        <button type="button" class="btn" id="resetDspBtn">Reset</button>
+                      </div>
+                    </div>
+
+                    <div class="dock-section">
+                      <h3 class="dock-section-title">
+                        <div class="segmented segmented-xs" role="radiogroup" aria-label="Lag or quefrency view" data-seg-group="lagView">
+                          <span class="seg-indicator" aria-hidden="true"></span>
+                          <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-lagview="acf">ACF</button>
+                          <button type="button" class="seg-btn" role="radio" aria-checked="false" data-lagview="cepstrum">Cepstrum</button>
+                        </div>
+                        <span class="panel-meta mono" id="acfPeakLabel">τ* = 0.00s (0.00)</span>
+                      </h3>
+                      <div class="canvas-wrap acf-wrap" id="acfWrap">
+                        <canvas id="acfCanvas" aria-label="Autocorrelation lag and power cepstrum chart"></canvas>
+                      </div>
+                    </div>
+
+                    <div class="dock-section">
+                      <h3 class="dock-section-title">
+                        <span>P-Score Factors</span>
+                        <span class="panel-meta mono" id="factorScopeLabel">Peak Flow</span>
+                      </h3>
+                      <div class="factor-list" id="factorList">
+                        <div class="empty-state empty-inline">Waiting for flow telemetry...</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </section>
+
+          <!-- VIEW 3: Flow Matrix (+ Clusters & Alerts side column) -->
+          <section class="view view-flows" id="view-flows" data-title="Flow Matrix" aria-label="Active 5-tuple flow matrix">
+            <div class="flows-layout">
+              <section class="flows-section" aria-label="Active 5-tuple network flows">
+                <div class="flows-toolbar">
+                  <div class="filter-tabs" role="tablist" aria-label="Filter flows by status">
+                    <button type="button" class="tab-chip active" role="tab" aria-selected="true" data-filter="all">All</button>
+                    <button type="button" class="tab-chip" role="tab" aria-selected="false" data-filter="critical">Critical</button>
+                    <button type="button" class="tab-chip" role="tab" aria-selected="false" data-filter="warning">Suspect</button>
+                    <button type="button" class="tab-chip" role="tab" aria-selected="false" data-filter="normal">Normal</button>
+                  </div>
+
+                  <div class="topbar-group">
+                    <label for="flowSearch" class="sr-only">Search flows</label>
+                    <input type="search" id="flowSearch" class="input-ctrl" placeholder="Filter IP, port, proto..." />
+                    <span class="panel-meta mono" id="flowCountLabel">0 flows</span>
                   </div>
                 </div>
 
-                <div class="field">
-                  <label for="metricSelect">Signal Quantity</label>
-                  <select id="metricSelect" class="select-ctrl">
-                    <option value="count" selected>Packet Count / Bin</option>
-                    <option value="bytes">Payload Bytes / Bin</option>
-                  </select>
+                <div class="table-scroll">
+                  <table class="flow-table flow-matrix-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Flow (src → dst:port/proto)</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="num">P-Score</th>
+                        <th scope="col" class="num">Dom Freq</th>
+                        <th scope="col" class="num">Rate</th>
+                        <th scope="col" class="num">IAT CV</th>
+                        <th scope="col" class="num">SYN / SA</th>
+                        <th scope="col">Cluster</th>
+                        <th scope="col" class="num sticky-action">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody id="flowTableBody">
+                      <tr>
+                        <td colspan="9" class="empty-state">Waiting for telemetry stream...</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <aside class="dock" aria-label="Clusters and anomaly feed">
+                <div class="dock-body">
+                  <div class="dock-section">
+                    <h3 class="dock-section-title">
+                      <span>DBSCAN Clusters</span>
+                      <span class="badge badge-neutral mono" id="clusterCount">0</span>
+                    </h3>
+                    <ul class="cluster-list" id="clusterList">
+                      <li class="empty-state">No correlated clusters detected.</li>
+                    </ul>
+                  </div>
+
+                  <div class="dock-section">
+                    <h3 class="dock-section-title">
+                      <span>Anomaly Feed</span>
+                      <span class="badge badge-neutral mono" id="alertCount">0</span>
+                    </h3>
+                    <ul class="alert-list" id="alertList">
+                      <li class="empty-state">No anomalies triggered.</li>
+                    </ul>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </section>
+
+          <!-- VIEW 4: PCAP Replay Forensic Workspace -->
+          <section class="view view-pcap" id="view-pcap" data-title="PCAP Replay" aria-label="PCAP replay session">
+            <div class="page-pad">
+              <!-- Forensic Upload Dropzone + 1-Click Sample Capture -->
+              <div class="pcap-hero-grid">
+                <div class="panel-card pcap-dropzone" id="pcapDropzone" role="button" tabindex="0" aria-label="Drop or click to upload PCAP capture">
+                  <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  <div class="dropzone-copy">
+                    <span class="eyebrow">Forensic Import</span>
+                    <h2 class="panel-title">Drop a <code>.pcap</code> or <code>.pcapng</code> capture</h2>
+                    <p class="page-copy">Or click to browse from disk. Parsed locally with zero external upload; supports classic PCAP &amp; PCAPNG.</p>
+                  </div>
+                </div>
+
+                <div class="panel-card pcap-sample-card">
+                  <div>
+                    <span class="eyebrow">Built-in Fixture</span>
+                    <h2 class="panel-title">Mixed C2 &amp; Baseline Capture</h2>
+                    <p class="page-copy">Pre-synthesized <code>sample_mixed_capture.pcap</code> — 559 packets across 60s containing normal HTTPS/DNS traffic plus correlated periodic C2 beacons.</p>
+                  </div>
+                  <div class="topbar-group">
+                    <button type="button" class="btn btn-primary" id="pcapLoadSampleBtn">Load Built-in Mixed Capture</button>
+                    <button type="button" class="btn" id="pcapEnterBtn">Switch to PCAP Mode</button>
+                  </div>
                 </div>
               </div>
 
-              <div class="dock-section">
-                <h3 class="dock-section-title">
-                  <span>Butterworth Filter</span>
-                  <span class="panel-meta" id="nyquistLabel">Nyq 5.0 Hz</span>
-                </h3>
-
-                <div class="field-row">
-                  <div class="field">
-                    <span class="field-label">Response</span>
-                    <select id="filterTypeSelect" class="sr-only" tabindex="-1" aria-hidden="true">
-                      <option value="none" selected data-dot="neutral">Bypass</option>
-                      <option value="lowpass" data-dot="info">Lowpass</option>
-                      <option value="highpass" data-dot="info">Highpass</option>
-                      <option value="bandpass" data-dot="nominal">Bandpass</option>
-                      <option value="bandstop" data-dot="warning">Bandstop</option>
-                    </select>
-                    <div class="bd-select bd-select-block" id="filterTypeDropdown" data-for="filterTypeSelect" aria-label="Butterworth filter response"></div>
+              <!-- Interactive Forensic Timeline Scrubber + Density Histogram -->
+              <div class="panel-card">
+                <div class="ov-card-head">
+                  <div>
+                    <span class="eyebrow">Timeline</span>
+                    <h2 class="panel-title">Replay Scrubber &amp; Anomaly Density</h2>
                   </div>
-                  <div class="field">
-                    <label for="filterOrderSelect">Order</label>
-                    <select id="filterOrderSelect" class="select-ctrl mono">
-                      <option value="2">2nd</option>
-                      <option value="4" selected>4th</option>
-                      <option value="6">6th</option>
-                    </select>
+                  <div class="topbar-group">
+                    <button type="button" class="btn btn-sm" id="pcapStepBackBtn" title="Step back 5 seconds">−5s</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="pcapViewPlayBtn">Play</button>
+                    <button type="button" class="btn btn-sm" id="pcapStepFwdBtn" title="Step forward 5 seconds">+5s</button>
+                    <span class="panel-meta mono" id="pcapViewSpeed">1x</span>
+                    <button type="button" class="btn btn-sm" data-goto-view="lab">Open in DSP Filter Lab</button>
                   </div>
                 </div>
 
-                <div class="field" id="lowCutField">
-                  <label for="lowCutRange">
-                    <span>Low Cutoff</span>
-                    <span class="mono" id="lowCutVal">0.08 Hz</span>
-                  </label>
-                  <input type="range" id="lowCutRange" class="range-ctrl" min="0.02" max="4.5" step="0.02" value="0.08" />
+                <div class="pcap-view-scrubber-row">
+                  <span class="panel-meta mono" id="pcapViewCur">00:00.0</span>
+                  <input type="range" id="pcapViewScrubber" class="range-ctrl" min="0" max="60" step="0.5" value="0" aria-label="PCAP forensic timeline scrubber" />
+                  <span class="panel-meta mono" id="pcapViewDur">01:00.0</span>
                 </div>
 
-                <div class="field" id="highCutField">
-                  <label for="highCutRange">
-                    <span>High Cutoff</span>
-                    <span class="mono" id="highCutVal">2.50 Hz</span>
-                  </label>
-                  <input type="range" id="highCutRange" class="range-ctrl" min="0.08" max="4.8" step="0.02" value="2.50" />
-                </div>
-
-                <div class="dock-actions">
-                  <button type="button" class="btn btn-primary" id="applyDspBtn">Apply DSP</button>
-                  <button type="button" class="btn" id="resetDspBtn">Reset</button>
+                <div class="canvas-wrap pcap-density-wrap">
+                  <canvas id="pcapDensityCanvas" aria-label="Anomaly density timeline histogram"></canvas>
                 </div>
               </div>
 
-              <div class="dock-section">
-                <h3 class="dock-section-title">
-                  <div class="segmented segmented-xs" role="radiogroup" aria-label="Lag or quefrency view" data-seg-group="lagView">
-                    <span class="seg-indicator" aria-hidden="true"></span>
-                    <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-lagview="acf">ACF</button>
-                    <button type="button" class="seg-btn" role="radio" aria-checked="false" data-lagview="cepstrum">Cepstrum</button>
-                  </div>
-                  <span class="panel-meta" id="acfPeakLabel">τ* = 0.00s (0.00)</span>
-                </h3>
-                <div class="canvas-wrap acf-wrap" id="acfWrap">
-                  <canvas id="acfCanvas" aria-label="Autocorrelation lag and power cepstrum chart"></canvas>
+              <!-- Capture Metadata Strip -->
+              <div class="panel-card hidden" id="pcapSessionBody">
+                <div class="meta-grid">
+                  <div class="meta-item"><span class="kpi-label">File</span><span class="mono" id="pcapMetaFile">—</span></div>
+                  <div class="meta-item"><span class="kpi-label">Packets</span><span class="mono" id="pcapMetaPackets">0</span></div>
+                  <div class="meta-item"><span class="kpi-label">Duration</span><span class="mono" id="pcapMetaDuration">00:00.0</span></div>
+                  <div class="meta-item"><span class="kpi-label">Position</span><span class="mono" id="pcapMetaPosition">00:00.0</span></div>
+                  <div class="meta-item"><span class="kpi-label">Speed</span><span class="mono" id="pcapMetaSpeed">1x</span></div>
+                  <div class="meta-item"><span class="kpi-label">State</span><span class="mono" id="pcapMetaState">Paused</span></div>
                 </div>
               </div>
 
-              <div class="dock-section">
-                <h3 class="dock-section-title">
-                  <span>P-Score Factors</span>
-                  <span class="panel-meta" id="factorScopeLabel">Select flow</span>
-                </h3>
-                <div class="factor-list" id="factorList">
-                  <div class="empty-state empty-inline">Select a flow row to inspect IAT Regularity, Prominence, Env. Entropy, and ACF Secondary contributions.</div>
+              <!-- Anomaly Markers -->
+              <div class="panel-card">
+                <div class="ov-card-head">
+                  <div>
+                    <span class="eyebrow">Detections</span>
+                    <h2 class="panel-title">Anomaly Markers</h2>
+                  </div>
+                  <span class="badge badge-neutral mono" id="pcapMarkerCount">0</span>
                 </div>
+                <ul class="defense-log" id="pcapMarkerList">
+                  <li class="empty-state">No anomaly markers detected in the current window.</li>
+                </ul>
               </div>
             </div>
+          </section>
 
-            <!-- Tab 2: Active Containment -->
-            <div class="dock-panel" id="tab-containment" role="tabpanel">
-              <div class="dock-section">
-                <h3 class="dock-section-title">
-                  <span>Firewall Engine</span>
-                  <span class="badge badge-info" id="containModeBadge">SIMULATION</span>
-                </h3>
-                <div class="switch-row">
-                  <div class="switch-label">
-                    <strong>Auto-Contain Critical</strong>
-                    <span>Block non-whitelisted C2/SYN sources automatically</span>
+          <!-- VIEW 5: Active Containment -->
+          <section class="view view-containment" id="view-containment" data-title="Active Containment" aria-label="Active IPS containment">
+            <div class="page-pad">
+              <div class="panel-card contain-header-card">
+                <div class="contain-head-row">
+                  <div class="topbar-group">
+                    <h2 class="panel-title">Containment Policy</h2>
+                    <span class="badge badge-ok" id="containModeBadge">SIMULATION</span>
                   </div>
-                  <button type="button" class="toggle" id="autoContainToggle" role="switch" aria-checked="false" aria-label="Toggle auto containment"></button>
+                  <div class="topbar-group">
+                    <div class="segmented" role="radiogroup" aria-label="Containment policy mode" data-seg-group="containModeMain">
+                      <span class="seg-indicator" aria-hidden="true"></span>
+                      <button type="button" class="seg-btn" role="radio" aria-checked="false" data-cmode="monitor">Monitor</button>
+                      <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-cmode="semi_auto">Semi-Auto</button>
+                      <button type="button" class="seg-btn" role="radio" aria-checked="false" data-cmode="armed_auto">Armed Auto</button>
+                    </div>
+                    <button type="button" class="btn btn-danger" id="releaseAllBtn">Release All</button>
+                  </div>
                 </div>
               </div>
 
-              <div class="dock-section">
-                <h3 class="dock-section-title">
-                  <span>Manual Block</span>
-                  <span class="panel-meta" id="blockModeHint">Single-click (SIM)</span>
-                </h3>
-                <form class="inline-form" id="manualBlockForm">
-                  <label for="blockIpInput" class="sr-only">IP address to block</label>
-                  <input type="text" id="blockIpInput" class="input-ctrl mono" placeholder="e.g. 198.51.100.77" autocomplete="off" />
-                  <button type="submit" class="btn btn-danger" id="manualBlockSubmitBtn">Block IP</button>
-                </form>
+              <!-- 4-KPI Containment Summary Strip -->
+              <div class="kpi-4-grid">
+                <div class="panel-card kpi-mini-card">
+                  <span class="eyebrow">Isolation</span>
+                  <span class="kpi-label">Active Drops</span>
+                  <span class="hero-kpi mono text-crit" id="cmKpiDrops">0</span>
+                </div>
+                <div class="panel-card kpi-mini-card">
+                  <span class="eyebrow">Throttling</span>
+                  <span class="kpi-label">Active Shapes</span>
+                  <span class="hero-kpi mono text-shape" id="cmKpiShapes">0</span>
+                </div>
+                <div class="panel-card kpi-mini-card">
+                  <span class="eyebrow">Mitigated</span>
+                  <span class="kpi-label">Total Packets Intercepted</span>
+                  <span class="hero-kpi mono text-ok" id="cmKpiIntercepted">0</span>
+                </div>
+                <div class="panel-card kpi-mini-card">
+                  <span class="eyebrow">Policy</span>
+                  <span class="kpi-label">Enforcement Mode / TTL</span>
+                  <span class="hero-kpi-sm mono" id="cmKpiModeTtl">Semi-Auto · 300s</span>
+                </div>
+              </div>
 
-                <!-- Bencho Slide-to-Confirm Safety Latch (active in LIVE mode) -->
-                <div class="latch-wrap hidden" id="liveSafetyLatchWrap">
-                  <div class="safety-latch" id="safetyLatch" data-state="idle">
-                    <div class="safety-latch-fill" id="safetyLatchFill"></div>
-                    <span class="safety-latch-label" id="safetyLatchLabel">Slide to block target IP</span>
-                    <button type="button" class="safety-latch-thumb" id="safetyLatchThumb" aria-label="Slide to confirm live IP block. Press Enter once to arm, twice to confirm, Escape to cancel.">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <polyline points="9 18 15 12 9 6" />
-                      </svg>
+              <!-- Active Rules Table -->
+              <div class="panel-card" id="rulesCard">
+                <div class="ov-card-head">
+                  <div>
+                    <span class="eyebrow">Enforcement Table</span>
+                    <h2 class="panel-title">Active DROP / SHAPE Rules</h2>
+                  </div>
+                  <span class="badge badge-neutral mono" id="rulesCount">0 active</span>
+                </div>
+                <div class="table-scroll">
+                  <table class="flow-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">IP</th>
+                        <th scope="col">Action</th>
+                        <th scope="col">Reason</th>
+                        <th scope="col">Backend</th>
+                        <th scope="col" class="num">Created</th>
+                        <th scope="col" class="num">TTL Left</th>
+                        <th scope="col" class="num">Intercepted</th>
+                        <th scope="col" class="num">Rollback</th>
+                      </tr>
+                    </thead>
+                    <tbody id="rulesTableBody">
+                      <tr>
+                        <td colspan="8" class="empty-state">No active containment rules.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Balanced 2-Column Manual Rule + Protected Allowlist -->
+              <div class="contain-grid">
+                <div class="panel-card">
+                  <div class="ov-card-head">
+                    <div>
+                      <span class="eyebrow">Operator Control</span>
+                      <h2 class="panel-title">Manual Rule</h2>
+                    </div>
+                    <span class="panel-meta" id="blockModeHint">Single-click (SIM)</span>
+                  </div>
+
+                  <form class="manual-rule-form" id="manualBlockForm">
+                    <div class="manual-row-1">
+                      <div class="segmented" role="radiogroup" aria-label="Manual containment action" data-seg-group="manualAction">
+                        <span class="seg-indicator" aria-hidden="true"></span>
+                        <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-action="DROP">Drop</button>
+                        <button type="button" class="seg-btn" role="radio" aria-checked="false" data-action="SHAPE">Shape</button>
+                      </div>
+                      <label for="blockIpInput" class="sr-only">IP address to contain</label>
+                      <input type="text" id="blockIpInput" class="input-ctrl mono manual-ip-input" placeholder="e.g. 198.51.100.77" autocomplete="off" />
+                      <button type="submit" class="btn btn-danger" id="manualBlockSubmitBtn">Drop IP</button>
+                    </div>
+
+                    <div class="manual-row-2">
+                      <div class="field">
+                        <label for="shapeRateInput">SYN Rate Limit (pps)</label>
+                        <input type="number" id="shapeRateInput" class="input-ctrl mono" min="1" max="100" step="0.5" value="5" />
+                      </div>
+                      <div class="field">
+                        <label for="ttlSelect">Auto-Expiry TTL</label>
+                        <select id="ttlSelect" class="select-ctrl mono">
+                          <option value="0">Never</option>
+                          <option value="60">60s</option>
+                          <option value="300" selected>300s</option>
+                          <option value="900">900s</option>
+                        </select>
+                      </div>
+                    </div>
+                  </form>
+
+                  <!-- Slide-to-Confirm Safety Latch (active in LIVE mode) -->
+                  <div class="latch-wrap hidden" id="liveSafetyLatchWrap">
+                    <div class="safety-latch" id="safetyLatch" data-state="idle">
+                      <div class="safety-latch-fill" id="safetyLatchFill"></div>
+                      <span class="safety-latch-label" id="safetyLatchLabel">Slide to block target IP</span>
+                      <button type="button" class="safety-latch-thumb" id="safetyLatchThumb" aria-label="Slide to confirm live IP containment. Press Enter once to arm, twice to confirm, Escape to cancel.">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="9 18 15 12 9 6" />
+                        </svg>
+                      </button>
+                    </div>
+                    <span class="latch-hint" id="safetyLatchHint">Drag past 88% or press Enter twice to apply live firewall rule.</span>
+                  </div>
+
+                  <div class="inline-error hidden" id="blockError" role="alert"></div>
+                </div>
+
+                <!-- Privacy-Safe Protected Allowlist Card -->
+                <div class="panel-card">
+                  <div class="ov-card-head">
+                    <div>
+                      <span class="eyebrow">Safety Guardrail</span>
+                      <h2 class="panel-title">Protected Allowlist</h2>
+                    </div>
+                    <span class="badge badge-ok mono" id="allowlistCount">0</span>
+                  </div>
+                  <p class="page-copy">Standard RFC ranges, local host interfaces, and default gateways are always protected from containment (HTTP 403).</p>
+                  <div class="cidr-chips" id="whitelistChips"></div>
+                  <div class="host-ifaces-section">
+                    <button type="button" class="btn btn-sm host-ifaces-toggle" id="hostIfacesToggleBtn" aria-expanded="false">
+                      Auto-detected Host Interfaces (0) — Reveal
                     </button>
+                    <div class="host-ifaces-panel hidden" id="hostIfacesPanel">
+                      <div class="cidr-chips" id="hostIfacesChips"></div>
+                      <button type="button" class="btn btn-sm" id="hostIfacesUnmaskBtn">Show unmasked</button>
+                    </div>
                   </div>
-                  <span class="latch-hint" id="safetyLatchHint">Drag past 88% or press Enter twice to apply live firewall rule.</span>
+                </div>
+              </div>
+
+              <!-- Interception Activity Card -->
+              <div class="panel-card" id="interceptionActivityCard">
+                <div class="ov-card-head">
+                  <div>
+                    <span class="eyebrow">Telemetry</span>
+                    <h2 class="panel-title">Interception Activity</h2>
+                  </div>
+                  <span class="panel-meta mono" id="interceptStatsMeta">0 inspected</span>
+                </div>
+                <div id="interceptionBars" class="intercept-bars"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- VIEW 6: Incidents & Audit Log -->
+          <section class="view view-incidents" id="view-incidents" data-title="Incidents & Audit Log" aria-label="Incidents and audit timeline">
+            <div class="page-pad">
+              <!-- 4-KPI Audit Summary Row -->
+              <div class="kpi-4-grid">
+                <div class="panel-card kpi-mini-card">
+                  <span class="eyebrow">Audit Chain</span>
+                  <span class="kpi-label">Total Events</span>
+                  <span class="hero-kpi mono" id="auKpiTotal">0</span>
+                </div>
+                <div class="panel-card kpi-mini-card">
+                  <span class="eyebrow">Isolation</span>
+                  <span class="kpi-label">Auto/Manual Drops</span>
+                  <span class="hero-kpi mono text-crit" id="auKpiDrops">0</span>
+                </div>
+                <div class="panel-card kpi-mini-card">
+                  <span class="eyebrow">Throttling</span>
+                  <span class="kpi-label">Rate-Limits</span>
+                  <span class="hero-kpi mono text-shape" id="auKpiShapes">0</span>
+                </div>
+                <div class="panel-card kpi-mini-card">
+                  <span class="eyebrow">Recovery</span>
+                  <span class="kpi-label">Rollbacks</span>
+                  <span class="hero-kpi mono text-ok" id="auKpiRollbacks">0</span>
+                </div>
+              </div>
+
+              <!-- Event Frequency Timeline Strip -->
+              <div class="panel-card timeline-strip-card">
+                <div class="ov-card-head">
+                  <span class="panel-title">Event Frequency Timeline</span>
+                  <span class="panel-meta mono" id="auTimelineRange">No events</span>
+                </div>
+                <div class="audit-timeline-bars" id="auditTimelineBar" role="img" aria-label="Audit event frequency timeline"></div>
+              </div>
+
+              <div class="panel-card incidents-card">
+                <div class="flows-toolbar">
+                  <div class="filter-tabs" role="tablist" aria-label="Filter audit events by action">
+                    <button type="button" class="tab-chip active" role="tab" aria-selected="true" data-audit-filter="ALL">All</button>
+                    <button type="button" class="tab-chip" role="tab" aria-selected="false" data-audit-filter="SYSTEM">SYSTEM</button>
+                    <button type="button" class="tab-chip" role="tab" aria-selected="false" data-audit-filter="DROP">DROP</button>
+                    <button type="button" class="tab-chip" role="tab" aria-selected="false" data-audit-filter="SHAPE">SHAPE</button>
+                    <button type="button" class="tab-chip" role="tab" aria-selected="false" data-audit-filter="UNBLOCK">UNBLOCK</button>
+                    <button type="button" class="tab-chip" role="tab" aria-selected="false" data-audit-filter="AUTO">AUTO</button>
+                    <button type="button" class="tab-chip" role="tab" aria-selected="false" data-audit-filter="DRY_RUN">DRY_RUN</button>
+                    <button type="button" class="tab-chip" role="tab" aria-selected="false" data-audit-filter="ALERT">ALERT</button>
+                  </div>
+
+                  <div class="topbar-group">
+                    <label for="auditSearch" class="sr-only">Search audit log</label>
+                    <input type="search" id="auditSearch" class="input-ctrl" placeholder="Search IP or reason..." />
+                    <a class="btn btn-sm" id="auditExportJson" href="/api/containment/audit?format=json&amp;download=1" download="spectral-netguard-audit.json">Export JSON</a>
+                    <a class="btn btn-sm" id="auditExportCsv" href="/api/containment/audit?format=csv" download="spectral-netguard-audit.csv">Export CSV</a>
+                  </div>
                 </div>
 
-                <div class="inline-error hidden" id="blockError" role="alert"></div>
-              </div>
-
-              <div class="dock-section">
-                <h3 class="dock-section-title">
-                  <span>Blocked Sources</span>
-                  <span class="panel-meta mono" id="blockedCount">0</span>
-                </h3>
-                <ul class="blocked-list" id="blockedList">
-                  <li class="empty-state">No active blocks.</li>
-                </ul>
-              </div>
-
-              <div class="dock-section">
-                <h3 class="dock-section-title">Protected Whitelist</h3>
-                <div class="cidr-chips" id="whitelistChips"></div>
-              </div>
-
-              <div class="dock-section">
-                <h3 class="dock-section-title">Audit Log</h3>
-                <ul class="audit-list" id="auditList">
-                  <li class="empty-state">No containment events recorded.</li>
-                </ul>
+                <div class="table-scroll">
+                  <table class="flow-table audit-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Time</th>
+                        <th scope="col">Action</th>
+                        <th scope="col">Target</th>
+                        <th scope="col">Reason</th>
+                        <th scope="col">Backend</th>
+                        <th scope="col" class="num">Intercepted</th>
+                        <th scope="col" class="num">TTL</th>
+                        <th scope="col">By</th>
+                      </tr>
+                    </thead>
+                    <tbody id="auditTableBody">
+                      <tr>
+                        <td colspan="8" class="empty-state">No audit events recorded yet.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
+          </section>
+        </div>
+      </div>
+    </div>
 
-            <!-- Tab 3: Clusters & Alerts -->
-            <div class="dock-panel" id="tab-clusters" role="tabpanel">
-              <div class="dock-section">
-                <h3 class="dock-section-title">
-                  <span>DBSCAN Clusters</span>
-                  <span class="panel-meta mono" id="clusterCount">0</span>
-                </h3>
-                <ul class="cluster-list" id="clusterList">
-                  <li class="empty-state">No correlated clusters detected.</li>
-                </ul>
-              </div>
+    <!-- Slide-Over Audit Detail Drawer -->
+    <div class="drawer-backdrop hidden" id="auditDrawerBackdrop"></div>
+    <aside class="audit-drawer hidden" id="auditDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <div class="drawer-header">
+        <div>
+          <span class="eyebrow">Audit Event</span>
+          <h2 class="panel-title" id="drawerTitle">Event Details</h2>
+        </div>
+        <button type="button" class="btn btn-icon btn-sm" id="drawerCloseBtn" aria-label="Close event details">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="drawer-body" id="drawerBody"></div>
+      <div class="drawer-footer">
+        <button type="button" class="btn btn-danger hidden" id="drawerRollbackBtn">Rollback Rule</button>
+        <button type="button" class="btn btn-primary hidden" id="drawerInspectBtn">Inspect in DSP Lab</button>
+        <button type="button" class="btn" id="drawerDismissBtn">Close</button>
+      </div>
+    </aside>
 
-              <div class="dock-section">
-                <h3 class="dock-section-title">
-                  <span>Anomaly Feed</span>
-                  <span class="panel-meta mono" id="alertCount">0</span>
-                </h3>
-                <ul class="alert-list" id="alertList">
-                  <li class="empty-state">No anomalies triggered.</li>
-                </ul>
-              </div>
-            </div>
+    <!-- 5-Step Guided Walkthrough Overlay -->
+    <div class="tour hidden" id="tourOverlay" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
+      <div class="tour-spot" id="tourSpot"></div>
+      <div class="tour-card" id="tourCard">
+        <span class="panel-meta mono" id="tourStep">1 / 5</span>
+        <h2 class="tour-title" id="tourTitle"></h2>
+        <p class="tour-body" id="tourBody"></p>
+        <div class="tour-actions">
+          <button type="button" class="btn btn-sm" id="tourSkip">Skip</button>
+          <div class="topbar-group">
+            <button type="button" class="btn btn-sm" id="tourBack">Back</button>
+            <button type="button" class="btn btn-sm btn-primary" id="tourNext">Next</button>
           </div>
-        </aside>
+        </div>
       </div>
     </div>
 
@@ -569,6 +1163,8 @@
 
     <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
     <script src="{{ url_for('static', filename='js/lab.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/workspace.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/tour.js') }}"></script>
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
   </body>
 </html>
