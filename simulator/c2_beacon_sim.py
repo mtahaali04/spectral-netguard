@@ -31,6 +31,7 @@ class C2BeaconGenerator:
         self.hosts = hosts
         self._rng = random.Random(seed)
         self.shifted = False
+        self._auto_shift_done = False
         self._start_ts: float = 0.0
         self._next_ts: dict[str, float] = {}
 
@@ -45,6 +46,7 @@ class C2BeaconGenerator:
     def reset(self, start_ts: float) -> None:
         self._start_ts = start_ts
         self.shifted = False
+        self._auto_shift_done = False
         self._next_ts = {
             host: start_ts + 0.15 * (idx + 1)
             for idx, host in enumerate(self.hosts)
@@ -52,6 +54,7 @@ class C2BeaconGenerator:
 
     def trigger_shift(self, target_interval_sec: float | None = None) -> float:
         """Toggle (or set) the beacon interval mid-run so STFT visibly tracks the shift."""
+        self._auto_shift_done = True
         if target_interval_sec is not None:
             self.shifted = abs(target_interval_sec - self.initial_interval_sec) > 0.1
             if self.shifted:
@@ -68,9 +71,15 @@ class C2BeaconGenerator:
         for idx, host in enumerate(self.hosts):
             next_t = self._next_ts[host]
             while next_t <= now_ts:
-                # Automatic scheduled shift when crossing shift_after_sec during initial phase
-                if not self.shifted and self.shift_after_sec > 0 and (next_t - self._start_ts) >= self.shift_after_sec:
+                # Automatic scheduled shift fires once during initial phase unless manually toggled
+                if (
+                    not self._auto_shift_done
+                    and not self.shifted
+                    and self.shift_after_sec > 0
+                    and (next_t - self._start_ts) >= self.shift_after_sec
+                ):
                     self.shifted = True
+                    self._auto_shift_done = True
 
                 # Consistent small beacon payload fingerprint (148-156 B)
                 size = 148 + idx * 4 + self._rng.randint(0, 4)

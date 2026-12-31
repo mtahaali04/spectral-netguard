@@ -45,10 +45,14 @@
     windowScaleGroup: document.querySelector('[data-seg-group="windowScale"]'),
     lagViewGroup: document.querySelector('[data-seg-group="lagView"]'),
     simControls: $("simControls"),
+    simStatusMeta: $("simStatusMeta"),
     scenarioSelect: $("scenarioSelect"),
     scenarioDropdown: $("scenarioDropdown"),
     simToggleBtn: $("simToggleBtn"),
     c2ShiftBtn: $("c2ShiftBtn"),
+    testContainBtn: $("testContainBtn"),
+    walkthroughBtn: $("walkthroughBtn"),
+    pcapEnterBtn: $("pcapEnterBtn"),
     pcapBar: $("pcapBar"),
     liveBar: $("liveBar"),
     liveStatusText: $("liveStatusText"),
@@ -101,12 +105,7 @@
     flowSearch: $("flowSearch"),
     flowCountLabel: $("flowCountLabel"),
     flowTableBody: $("flowTableBody"),
-    // Dock tabs
-    dockTabs: Array.from(document.querySelectorAll(".dock-tab[data-tab]")),
-    dockPanels: Array.from(document.querySelectorAll(".dock-panel")),
     // Containment & Safety Latch
-    containModeBadge: $("containModeBadge"),
-    autoContainToggle: $("autoContainToggle"),
     blockModeHint: $("blockModeHint"),
     manualBlockForm: $("manualBlockForm"),
     blockIpInput: $("blockIpInput"),
@@ -118,10 +117,6 @@
     safetyLatchThumb: $("safetyLatchThumb"),
     safetyLatchHint: $("safetyLatchHint"),
     blockError: $("blockError"),
-    blockedCount: $("blockedCount"),
-    blockedList: $("blockedList"),
-    whitelistChips: $("whitelistChips"),
-    auditList: $("auditList"),
     // Clusters & Alerts
     clusterCount: $("clusterCount"),
     clusterList: $("clusterList"),
@@ -277,6 +272,9 @@
   $("waveZoomOut").addEventListener("click", () => waveChart.zoomOut());
   $("waveReset").addEventListener("click", () => waveChart.resetZoom());
 
+  let workspace;
+  let tour;
+
   // Theme Toggle (live chart re-theming without page reload)
   function applyTheme(theme) {
     const next = theme === "light" ? "light" : "dark";
@@ -288,9 +286,12 @@
     specChart.render();
     waterfallChart.render();
     acfChart.render();
+    if (workspace && workspace.sparkChart) workspace.sparkChart.render();
+    if (workspace && workspace.densityChart) workspace.densityChart.render();
     modeSeg.reposition();
     windowScaleSeg.reposition();
     lagViewSeg.reposition();
+    if (workspace) workspace.reposition();
     lab.repositionAll();
   }
 
@@ -363,6 +364,62 @@
     },
   });
 
+  workspace = window.SpectralWorkspace.init({
+    apiGet,
+    apiPost,
+    toast,
+    escapeHtml,
+    formatTime,
+    formatBytes,
+    selectFlow,
+    fetchSnapshot,
+    requiresSafetyLatch,
+    armLatchForIp,
+    uploadPcapFile: (file) => lab.uploadPcapFile(file),
+    loadDemoPcap: () => lab.loadDemoPcap(),
+    getState: () => state,
+    onViewShown: (viewName) => {
+      if (state.latestFrame) {
+        const showSim = state.latestFrame.mode === "sim" && viewName !== "pcap";
+        dom.simControls.classList.toggle("hidden", !showSim);
+      }
+      modeSeg.reposition();
+      windowScaleSeg.reposition();
+      lagViewSeg.reposition();
+      lab.repositionAll();
+      if (viewName === "lab") {
+        [waveChart, specChart, waterfallChart, acfChart].forEach((c) => {
+          c._scheduleResize();
+        });
+      }
+    },
+    onLayoutChanged: () => {
+      [waveChart, specChart, waterfallChart, acfChart].forEach((c) => c._scheduleResize());
+      if (workspace && workspace.sparkChart) workspace.sparkChart._scheduleResize();
+      if (workspace && workspace.densityChart) workspace.densityChart._scheduleResize();
+    },
+  });
+
+  window.addEventListener("hashchange", () => {
+    const h = (window.location.hash || "").replace("#", "");
+    if (h) workspace.switchView(h);
+  });
+
+  tour = window.SpectralTour.init({ switchView: workspace.switchView });
+
+  if (dom.walkthroughBtn) {
+    dom.walkthroughBtn.addEventListener("click", () => tour.start());
+  }
+  if (dom.testContainBtn) {
+    dom.testContainBtn.addEventListener("click", () => workspace.runTest());
+  }
+  if (dom.pcapEnterBtn) {
+    dom.pcapEnterBtn.addEventListener("click", () => {
+      const btn = document.getElementById("modePcapBtn");
+      if (btn) btn.click();
+    });
+  }
+
   applyTheme(localStorage.getItem("netguard-theme") || "dark");
   dom.themeToggleBtn.addEventListener("click", () => {
     const cur = document.documentElement.getAttribute("data-theme") || "dark";
@@ -383,27 +440,12 @@
     }
   }
 
-  function switchDockTab(target) {
-    dom.dockTabs.forEach((t) => {
-      const active = t.dataset.tab === target;
-      t.classList.toggle("active", active);
-      t.setAttribute("aria-selected", active ? "true" : "false");
-    });
-    dom.dockPanels.forEach((p) => p.classList.toggle("active", p.id === `tab-${target}`));
-    if (target === "lab") {
-      window.requestAnimationFrame(() => {
-        acfChart.render();
-        lagViewSeg.reposition();
-        lab.repositionAll();
-      });
-    }
-  }
-
   // Rendering Functions
   function renderModeUI(frame) {
     state.mode = frame.mode;
     modeSeg.sync((b) => b.dataset.mode === frame.mode);
-    dom.simControls.classList.toggle("hidden", frame.mode !== "sim");
+    const onPcapView = workspace && workspace.currentView() === "pcap";
+    dom.simControls.classList.toggle("hidden", frame.mode !== "sim" || onPcapView);
     dom.pcapBar.classList.toggle("hidden", frame.mode !== "pcap");
     dom.liveBar.classList.toggle("hidden", frame.mode !== "live");
 
@@ -413,9 +455,11 @@
       dom.scenarioSelect.value = frame.sim.scenario || "combined";
       scenarioDropdown.sync();
       const modeTag = frame.sim.c2_shifted ? "Shifted" : "Base";
-      dom.c2Indicator.textContent = frame.mode === "sim" && (frame.sim.scenario === "c2_beacon" || frame.sim.scenario === "combined")
+      const simText = frame.mode === "sim" && (frame.sim.scenario === "c2_beacon" || frame.sim.scenario === "combined")
         ? `C2 Sim (${modeTag}): ${frame.sim.c2_interval_sec.toFixed(1)}s (${frame.sim.c2_freq_hz.toFixed(2)} Hz, ±${frame.sim.c2_jitter_pct}% jitter)`
         : `Mode: ${frame.mode.toUpperCase()}`;
+      dom.c2Indicator.textContent = simText;
+      if (dom.simStatusMeta) dom.simStatusMeta.textContent = simText;
     }
 
     if (frame.pcap) {
@@ -569,14 +613,28 @@
       waterfallChart.setHighlightFreq(null, false);
     }
 
+    let factorSource = null;
+    let factorLabel = "Peak Flow";
     if (analysis.scope === "flow" && analysis.score && analysis.score.factors) {
-      const f = analysis.score.factors;
-      dom.factorScopeLabel.textContent = `P=${analysis.score.p_score.toFixed(1)}`;
+      factorSource = analysis.score;
+      factorLabel = `P=${analysis.score.p_score.toFixed(1)}`;
+    } else if (state.latestFrame && Array.isArray(state.latestFrame.flows) && state.latestFrame.flows.length) {
+      const topFlow = state.latestFrame.flows.reduce((best, cur) => (
+        !best || (cur.p_score || 0) > (best.p_score || 0) ? cur : best
+      ), null);
+      if (topFlow && topFlow.factors) {
+        factorSource = topFlow;
+        factorLabel = `Peak · ${topFlow.src_ip}`;
+      }
+    }
+    dom.factorScopeLabel.textContent = factorLabel;
+    if (factorSource && factorSource.factors) {
+      const f = factorSource.factors;
       const items = [
-        ["IAT Regularity", f.iat_regularity, `${f.iat_regularity.toFixed(0)}%`],
-        ["Prominence", f.prominence, `Z=${f.rayleigh_z.toFixed(1)}`],
-        ["Env. Entropy", f.entropy, `H=${f.env_entropy.toFixed(2)}`],
-        ["ACF Secondary", f.autocorr, `${f.autocorr.toFixed(0)}%`],
+        ["IAT Regularity", f.iat_regularity || 0, `${(f.iat_regularity || 0).toFixed(0)}%`],
+        ["Prominence", f.prominence || 0, `Z=${(f.rayleigh_z || 0).toFixed(1)}`],
+        ["Env. Entropy", f.entropy || 0, `H=${(f.env_entropy || 0).toFixed(2)}`],
+        ["ACF Secondary", f.autocorr || 0, `${(f.autocorr || 0).toFixed(0)}%`],
       ];
       dom.factorList.innerHTML = items
         .map(
@@ -584,13 +642,21 @@
             <div class="factor-item">
               <span class="factor-label">${escapeHtml(lbl)}</span>
               <div class="factor-track"><div class="factor-fill" style="width:${Math.max(0, Math.min(100, pct))}%"></div></div>
-              <span class="factor-val">${escapeHtml(valText)}</span>
+              <span class="factor-val mono">${escapeHtml(valText)}</span>
             </div>`
         )
         .join("");
     } else {
-      dom.factorScopeLabel.textContent = "Select flow";
-      dom.factorList.innerHTML = `<div class="empty-state empty-inline">Select a flow row to inspect IAT Regularity, Prominence, Env. Entropy, and ACF Secondary contributions.</div>`;
+      dom.factorList.innerHTML = ["IAT Regularity", "Prominence", "Env. Entropy", "ACF Secondary"]
+        .map(
+          (lbl) => `
+            <div class="factor-item">
+              <span class="factor-label">${escapeHtml(lbl)}</span>
+              <div class="factor-track"><div class="factor-fill" style="width:0%"></div></div>
+              <span class="factor-val mono">0%</span>
+            </div>`
+        )
+        .join("");
     }
   }
 
@@ -627,6 +693,7 @@
     });
 
     const latchMode = requiresSafetyLatch();
+    const cMode = state.latestFrame && state.latestFrame.containment ? state.latestFrame.containment.mode : "semi_auto";
 
     slice.forEach((f, idx) => {
       const selected = state.selectedFlowId === f.flow_id;
@@ -634,23 +701,31 @@
 
       let badgeCls = "badge-normal";
       let badgeTxt = "Normal";
-      if (f.classification === "DDOS_SYN_FLOOD") {
+      if (f.containment_action === "DROP") {
+        badgeCls = "badge-ok";
+        badgeTxt = "Contained";
+      } else if (f.containment_action === "SHAPE") {
+        badgeCls = "badge-shape";
+        badgeTxt = "Shaped";
+      } else if (f.classification === "DDOS_SYN_FLOOD") {
         badgeCls = "badge-critical";
         badgeTxt = "SYN Flood";
       } else if (f.classification === "C2_BEACON") {
         badgeCls = "badge-critical";
         badgeTxt = "C2 Beacon";
       } else if (f.classification === "BEACON_SUSPECT") {
-        badgeCls = "badge-warning";
+        badgeCls = "badge-suspect";
         badgeTxt = "Suspect";
       }
 
       const isFlagged = f.severity === "critical" || f.severity === "warning";
       const barCls = f.severity === "critical" ? "critical" : f.severity === "warning" ? "warning" : "";
       const clusterTag = f.cluster_id >= 0 ? `<span class="badge badge-neutral mono">C${f.cluster_id}</span>` : `<span class="panel-meta">—</span>`;
-      const actionLabel = f.blocked ? "Unblock" : (latchMode ? "Arm Block" : "Block");
+      const recAction = f.recommended_action === "SHAPE" ? "SHAPE" : "DROP";
+      const recWord = recAction === "SHAPE" ? "Shape" : "Drop";
+      const actionLabel = f.blocked ? "Rollback" : (latchMode ? `Arm ${recWord}` : recWord);
       const blockBtnCls = isFlagged ? "btn btn-sm btn-danger js-block" : "btn btn-sm btn-block-idle js-block";
-      const sig = `${selected}|${peakMatch}|${badgeTxt}|${f.p_score.toFixed(0)}|${f.dominant_freq.toFixed(2)}|${f.packet_rate.toFixed(1)}|${f.iat_cv.toFixed(2)}|${f.flags.syn_only}/${f.flags.syn_ack}|${f.cluster_id}|${f.blocked}|${latchMode}|${isFlagged}`;
+      const sig = `${selected}|${peakMatch}|${badgeTxt}|${f.p_score.toFixed(0)}|${f.dominant_freq.toFixed(2)}|${f.packet_rate.toFixed(1)}|${f.iat_cv.toFixed(2)}|${f.flags.syn_only}/${f.flags.syn_ack}|${f.cluster_id}|${f.blocked}|${f.containment_action || ""}|${recAction}|${latchMode}|${cMode}|${isFlagged}`;
 
       let tr = existingRows.get(f.flow_id);
       if (!tr) {
@@ -683,16 +758,12 @@
         cells[7].innerHTML = clusterTag;
 
         const wantUnblock = Boolean(f.blocked);
-        const existingBtn = cells[8].querySelector("button");
-        const hasUnblock = existingBtn && existingBtn.classList.contains("js-unblock");
-        if (!existingBtn || hasUnblock !== wantUnblock) {
-          cells[8].innerHTML = wantUnblock
-            ? `<button type="button" class="btn btn-sm js-unblock" data-ip="${escapeHtml(f.src_ip)}">Unblock</button>`
-            : `<button type="button" class="${blockBtnCls}" data-ip="${escapeHtml(f.src_ip)}" data-cls="${escapeHtml(f.classification)}">${actionLabel}</button>`;
-        } else if (!wantUnblock) {
-          existingBtn.className = blockBtnCls;
-          existingBtn.dataset.cls = f.classification;
-          existingBtn.textContent = actionLabel;
+        if (wantUnblock) {
+          cells[8].innerHTML = `<button type="button" class="btn btn-sm js-unblock" data-ip="${escapeHtml(f.src_ip)}">Rollback</button>`;
+        } else if (cMode === "monitor") {
+          cells[8].innerHTML = `<span class="panel-meta">—</span>`;
+        } else {
+          cells[8].innerHTML = `<button type="button" class="${blockBtnCls}" data-ip="${escapeHtml(f.src_ip)}" data-cls="${escapeHtml(f.classification)}" data-action="${recAction}">${actionLabel}</button>`;
         }
       }
 
@@ -737,65 +808,10 @@
   function renderContainment(c) {
     if (!c) return;
     const isLive = requiresSafetyLatch();
-
-    dom.containModeBadge.textContent = !c.dry_run
-      ? "LIVE IPTABLES"
-      : (state.mode === "live" ? "LIVE · DRY-RUN" : "SIMULATION");
-    dom.containModeBadge.className = `badge ${isLive ? "badge-critical" : "badge-info"}`;
-    dom.autoContainToggle.setAttribute("aria-checked", c.auto_contain ? "true" : "false");
-
     dom.blockModeHint.textContent = isLive ? "Safety latch required" : "Single-click (SIM)";
     dom.manualBlockSubmitBtn.classList.toggle("hidden", isLive);
     dom.liveSafetyLatchWrap.classList.toggle("hidden", !isLive);
     syncLatchCopy();
-
-    dom.blockedCount.textContent = String((c.blocked || []).length);
-    const blockedSig = JSON.stringify((c.blocked || []).map((r) => [r.ip, r.reason, r.dry_run]));
-    if (blockedSig !== state.lastBlockedSig) {
-      state.lastBlockedSig = blockedSig;
-      if (!c.blocked || !c.blocked.length) {
-        dom.blockedList.innerHTML = `<li class="empty-state">No active blocks.</li>`;
-      } else {
-        dom.blockedList.innerHTML = c.blocked
-          .map(
-            (rec) => `
-            <li class="list-row">
-              <div class="list-row-top">
-                <span class="mono" style="font-weight:600;">${escapeHtml(rec.ip)}</span>
-                <button type="button" class="btn btn-sm js-unblock" data-ip="${escapeHtml(rec.ip)}">Unblock</button>
-              </div>
-              <div class="list-row-detail">${escapeHtml(rec.reason)} · ${rec.dry_run ? "simulation" : "iptables"}</div>
-            </li>`
-          )
-          .join("");
-      }
-    }
-
-    const cidrs = (c.protected_cidrs || []).concat(c.local_ips || []);
-    dom.whitelistChips.innerHTML = Array.from(new Set(cidrs))
-      .map((item) => `<span class="cidr-chip">${escapeHtml(item)}</span>`)
-      .join("");
-
-    const auditSig = JSON.stringify((c.audit_log || []).slice(0, 15).map((a) => [a.timestamp, a.action, a.detail]));
-    if (auditSig !== state.lastAuditSig) {
-      state.lastAuditSig = auditSig;
-      if (!c.audit_log || !c.audit_log.length) {
-        dom.auditList.innerHTML = `<li class="empty-state">No containment events recorded.</li>`;
-      } else {
-        dom.auditList.innerHTML = c.audit_log.slice(0, 15)
-          .map(
-            (a) => `
-            <li class="list-row">
-              <div class="list-row-top">
-                <span class="badge ${a.action === "REJECTED" ? "badge-warning" : a.action.includes("BLOCK") && !a.action.includes("UNBLOCK") ? "badge-critical" : "badge-neutral"}">${escapeHtml(a.action)}</span>
-                <span class="panel-meta">${formatTime(a.timestamp)}</span>
-              </div>
-              <div class="list-row-detail mono">${escapeHtml(a.detail)}</div>
-            </li>`
-          )
-          .join("");
-      }
-    }
   }
 
   function renderClustersAndAlerts(clusters, alerts) {
@@ -850,13 +866,19 @@
           .map((al) => {
             const sweep = state.flashAlertIds.has(al.id) ? " alert-sweep-once" : "";
             state.flashAlertIds.delete(al.id);
+            const target = `${al.src_ip || ""}${al.dst_ip ? ` → ${al.dst_ip}:${al.dst_port}` : ""}`;
+            const periodTxt = al.dominant_freq > 0 ? ` (T=${(1 / al.dominant_freq).toFixed(1)}s)` : "";
+            const meta = al.classification === "DDOS_SYN_FLOOD"
+              ? `SYN flood · P=${Number(al.p_score || 0).toFixed(0)}`
+              : `P=${Number(al.p_score || 0).toFixed(0)} · f0=${Number(al.dominant_freq || 0).toFixed(2)} Hz${periodTxt}`;
             return `
-            <li class="list-row alert-row${sweep}" data-flow-id="${escapeHtml(al.flow_id)}" tabindex="0" role="button">
+            <li class="list-row alert-row alert-card-3t${sweep}" data-flow-id="${escapeHtml(al.flow_id)}" tabindex="0" role="button">
               <div class="list-row-top">
-                <span class="badge ${al.severity === "critical" ? "badge-critical" : "badge-warning"}">${escapeHtml(al.classification.replace(/_/g, " "))}</span>
-                <span class="panel-meta">${formatTime(al.timestamp)}</span>
+                <span class="badge ${al.severity === "critical" ? "badge-critical" : "badge-suspect"}">${escapeHtml(al.classification.replace(/_/g, " "))}</span>
+                <span class="panel-meta mono">${formatTime(al.timestamp)}</span>
               </div>
-              <div class="list-row-detail">${escapeHtml(al.message)}</div>
+              <div class="alert-target mono">${escapeHtml(target)}</div>
+              <div class="list-row-detail mono">${escapeHtml(meta)}</div>
             </li>`;
           })
           .join("");
@@ -878,6 +900,7 @@
     renderClustersAndAlerts(frame.clusters, frame.alerts);
     renderFlows(frame.flows);
     renderContainment(frame.containment);
+    workspace.render(frame);
   }
 
   // Coalesce bursty SocketIO updates into one rAF paint per frame
@@ -893,47 +916,49 @@
   }
 
   // Containment Actions
-  async function handleBlockIp(ip, reason) {
+  async function handleContainIp(ip, reason, action = "DROP") {
     dom.blockError.classList.add("hidden");
     const useLatch = requiresSafetyLatch();
+    const verb = action === "SHAPE" ? "shape" : "drop";
     if (useLatch) {
       state.latchPending = true;
       dom.safetyLatch.classList.add("pending");
       syncLatchCopy();
     }
     try {
-      const data = await apiPost("/api/containment/block", { ip, reason });
+      const data = await apiPost(`/api/containment/${verb}`, { ip, reason });
       dom.blockIpInput.value = "";
       renderContainment(data.containment);
       if (useLatch) resetLatch("idle");
-      toast(`Blocked ${ip} (${data.result.dry_run ? "simulation" : "iptables"}).`, "success");
+      toast(`${action} applied to ${ip} (${data.result.backend || "virtual"}).`, "success");
       fetchSnapshot();
     } catch (err) {
       dom.blockError.textContent = err.message;
       dom.blockError.classList.remove("hidden");
       if (useLatch) resetLatch("error");
       if (err.payload && err.payload.containment) renderContainment(err.payload.containment);
-      toast(err.message, "error");
+      toast(err.status === 403 ? `Refused: protected allowlist (${ip})` : err.message, "error");
     }
   }
 
   async function handleUnblockIp(ip) {
     try {
-      const data = await apiPost("/api/containment/unblock", { ip });
+      const data = await apiPost("/api/containment/rollback", { ip, reason: "Operator rollback" });
       renderContainment(data.containment);
-      toast(`Unblocked ${ip}.`, "success");
+      toast(`Rolled back rule for ${ip}.`, "success");
       fetchSnapshot();
     } catch (err) {
       toast(err.message, "error");
     }
   }
 
-  function armLatchForIp(ip) {
+  function armLatchForIp(ip, action = "DROP") {
+    workspace.switchView("containment");
+    workspace.setManualAction(action);
     dom.blockIpInput.value = ip;
-    switchDockTab("containment");
     resetLatch("idle");
-    dom.safetyLatchThumb.focus();
-    toast(`Loaded ${ip} into Live Safety Latch — slide or press Enter twice.`, "info");
+    window.requestAnimationFrame(() => dom.safetyLatchThumb.focus());
+    toast(`Loaded ${ip} (${action}) into Live Safety Latch — slide or press Enter twice.`, "info");
   }
 
   // Wire Bencho Slide-to-Confirm Safety Latch (pointer drag + keyboard 2-step)
@@ -990,7 +1015,7 @@
     if (dragProgress >= 0.88) {
       dom.safetyLatchThumb.style.transform = `translateX(${dragMaxX}px)`;
       dom.safetyLatchFill.style.width = "100%";
-      handleBlockIp(dom.blockIpInput.value.trim(), "Live safety-latch containment");
+      handleContainIp(dom.blockIpInput.value.trim(), "Live safety-latch containment", workspace.getManualAction());
     } else {
       resetLatch("idle");
     }
@@ -1025,7 +1050,7 @@
       if (state.latchArmTimer) window.clearTimeout(state.latchArmTimer);
       state.latchArmed = false;
       dom.safetyLatchFill.style.width = "100%";
-      handleBlockIp(ip, "Live safety-latch containment (keyboard)");
+      handleContainIp(ip, "Live safety-latch containment (keyboard)", workspace.getManualAction());
     }
   });
 
@@ -1151,10 +1176,11 @@
     const blockBtn = e.target.closest(".js-block");
     if (blockBtn) {
       e.stopPropagation();
+      const act = blockBtn.dataset.action === "SHAPE" ? "SHAPE" : "DROP";
       if (requiresSafetyLatch()) {
-        armLatchForIp(blockBtn.dataset.ip);
+        armLatchForIp(blockBtn.dataset.ip, act);
       } else {
-        handleBlockIp(blockBtn.dataset.ip, `Operator block (${blockBtn.dataset.cls || "flow"})`);
+        handleContainIp(blockBtn.dataset.ip, `Operator ${act.toLowerCase()} (${blockBtn.dataset.cls || "flow"})`, act);
       }
       return;
     }
@@ -1167,7 +1193,8 @@
     const row = e.target.closest("tr[data-flow-id]");
     if (row) {
       const fid = row.dataset.flowId;
-      selectFlow(state.selectedFlowId === fid ? null : fid);
+      selectFlow(fid);
+      workspace.switchView("lab");
     }
   });
 
@@ -1178,22 +1205,8 @@
     if (row) {
       e.preventDefault();
       const fid = row.dataset.flowId;
-      selectFlow(state.selectedFlowId === fid ? null : fid);
-    }
-  });
-
-  dom.dockTabs.forEach((tab) => {
-    tab.addEventListener("click", () => switchDockTab(tab.dataset.tab));
-  });
-
-  dom.autoContainToggle.addEventListener("click", async () => {
-    const next = dom.autoContainToggle.getAttribute("aria-checked") !== "true";
-    try {
-      const data = await apiPost("/api/containment/settings", { auto_contain: next });
-      renderContainment(data.containment);
-      toast(`Auto-containment ${next ? "enabled" : "disabled"}.`, "info");
-    } catch (err) {
-      toast(err.message, "error");
+      selectFlow(fid);
+      workspace.switchView("lab");
     }
   });
 
@@ -1205,16 +1218,12 @@
       dom.blockError.classList.remove("hidden");
       return;
     }
+    const act = workspace.getManualAction();
     if (requiresSafetyLatch()) {
-      armLatchForIp(ip);
+      armLatchForIp(ip, act);
       return;
     }
-    handleBlockIp(ip, "Manual operator containment");
-  });
-
-  dom.blockedList.addEventListener("click", (e) => {
-    const btn = e.target.closest(".js-unblock");
-    if (btn) handleUnblockIp(btn.dataset.ip);
+    handleContainIp(ip, `Manual operator ${act.toLowerCase()}`, act);
   });
 
   dom.clusterList.addEventListener("click", (e) => {
@@ -1236,7 +1245,10 @@
 
   dom.alertList.addEventListener("click", (e) => {
     const item = e.target.closest("[data-flow-id]");
-    if (item) selectFlow(item.dataset.flowId);
+    if (item) {
+      selectFlow(item.dataset.flowId);
+      workspace.switchView("lab");
+    }
   });
 
   dom.alertList.addEventListener("keydown", (e) => {

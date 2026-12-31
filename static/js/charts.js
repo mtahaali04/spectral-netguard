@@ -105,17 +105,23 @@
       this.hoverY = null;
       this.lastData = null;
 
-      this._resizeObserver = new ResizeObserver(() => {
-        this._syncSize();
-        this.render();
-      });
+      this._resizeRaf = 0;
+      this._scheduleResize = () => {
+        if (this._resizeRaf) return;
+        this._resizeRaf = window.requestAnimationFrame(() => {
+          this._resizeRaf = 0;
+          const parent = this.canvas.parentElement;
+          if (!parent || parent.clientWidth < 10 || parent.clientHeight < 10) return;
+          this._syncSize();
+          this.render();
+        });
+      };
+      this._resizeObserver = new ResizeObserver(this._scheduleResize);
       if (this.canvas.parentElement) {
         this._resizeObserver.observe(this.canvas.parentElement);
       }
-      window.addEventListener("resize", () => {
-        this._syncSize();
-        this.render();
-      });
+      window.addEventListener("resize", this._scheduleResize);
+      window.addEventListener("orientationchange", this._scheduleResize);
       this._syncSize();
 
       this.canvas.addEventListener("pointermove", (e) => {
@@ -135,9 +141,9 @@
 
     _syncSize() {
       const parent = this.canvas.parentElement;
-      if (!parent) return;
+      if (!parent || parent.clientWidth < 10 || parent.clientHeight < 10) return;
       const w = Math.max(120, Math.floor(parent.clientWidth));
-      const h = Math.max(80, Math.floor(parent.clientHeight));
+      const h = Math.max(48, Math.floor(parent.clientHeight));
       this.width = w;
       this.height = h;
       this.dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1124,7 +1130,7 @@
   class AutocorrChart extends BaseCanvasChart {
     constructor(canvas) {
       super(canvas, null);
-      this.pad = { left: 36, right: 10, top: 8, bottom: 22 };
+      this.pad = { left: 36, right: 10, top: 8, bottom: 28 };
       this.mode = "acf";
       this.cepstrumData = null;
     }
@@ -1220,7 +1226,7 @@
       }
       ctx.stroke();
 
-      // Dominant quefrency spike T0 highlighted in golden-angle harmonic hue (68°)
+      // Dominant quefrency spike T0 highlighted in golden-angle harmonic hue (300°)
       if (cep.peak_period_sec > 0 && cep.peak_period_sec <= maxQ) {
         const px = mapX(cep.peak_period_sec);
         const py = mapY(Math.max(yMin, Math.min(yMax, cep.peak_val)));
@@ -1235,6 +1241,11 @@
         ctx.arc(px, py, 3.8, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.fillStyle = p.muted;
+      ctx.font = `9px ${p.fontMono}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("Quefrency (s)", this.pad.left + pw / 2, this.height - 2);
     }
 
     render() {
@@ -1315,6 +1326,11 @@
           ctx.arc(px, py, 3.5, 0, Math.PI * 2);
           ctx.fill();
         }
+        ctx.fillStyle = p.muted;
+        ctx.font = `9px ${p.fontMono}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText("Lag (s)", this.pad.left + pw / 2, this.height - 2);
       } else {
         ctx.fillStyle = p.muted;
         ctx.textAlign = "center";
@@ -1326,10 +1342,196 @@
     }
   }
 
+  class SparklineChart extends BaseCanvasChart {
+    constructor(canvas) {
+      super(canvas, null);
+      this.pad = { top: 10, right: 10, bottom: 20, left: 32 };
+      this.values = [];
+    }
+
+    setData(values) {
+      this.values = Array.isArray(values) ? values : [];
+      this.render();
+    }
+
+    render() {
+      const ctx = this.ctx;
+      const w = this.width;
+      const h = this.height;
+      const p = readPalette();
+      const gradTop = cssVar("--spark-grad-top", "rgba(78, 215, 158, 0.24)");
+      const gradBot = cssVar("--spark-grad-bot", "rgba(78, 215, 158, 0.01)");
+
+      ctx.save();
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      fillPlotBackdrop(ctx, w, h, p);
+
+      const pw = Math.max(24, w - this.pad.left - this.pad.right);
+      const ph = Math.max(24, h - this.pad.top - this.pad.bottom);
+
+      const vals = this.values;
+      let maxV = 0;
+      for (let i = 0; i < vals.length; i++) {
+        if (vals[i] > maxV) maxV = vals[i];
+      }
+      maxV = Math.max(Math.ceil(maxV), 2);
+
+      // Subtle horizontal gridlines + y-axis labels
+      ctx.strokeStyle = p.grid;
+      ctx.lineWidth = 1;
+      ctx.fillStyle = p.axis;
+      ctx.font = `10px ${p.fontMono}`;
+      for (const frac of [0, 0.5, 1]) {
+        const gy = Math.round(this.pad.top + ph * (1 - frac)) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(this.pad.left, gy);
+        ctx.lineTo(this.pad.left + pw, gy);
+        ctx.stroke();
+        ctx.textAlign = "right";
+        ctx.textBaseline = frac === 1 ? "top" : frac === 0 ? "bottom" : "middle";
+        ctx.fillText((maxV * frac).toFixed(0), this.pad.left - 6, gy);
+      }
+
+      // Time axis labels (-30s, -15s, 0s)
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      ctx.fillText("-30s", this.pad.left, this.pad.top + ph + 5);
+      ctx.textAlign = "center";
+      ctx.fillText("-15s", this.pad.left + pw / 2, this.pad.top + ph + 5);
+      ctx.textAlign = "right";
+      ctx.fillText("0s", this.pad.left + pw, this.pad.top + ph + 5);
+
+      if (vals.length >= 2) {
+        const stepX = pw / (vals.length - 1);
+        ctx.beginPath();
+        ctx.moveTo(this.pad.left, this.pad.top + ph);
+        for (let i = 0; i < vals.length; i++) {
+          const x = this.pad.left + i * stepX;
+          const y = this.pad.top + ph - (Math.max(0, vals[i]) / maxV) * ph;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(this.pad.left + pw, this.pad.top + ph);
+        ctx.closePath();
+
+        const grad = ctx.createLinearGradient(0, this.pad.top, 0, this.pad.top + ph);
+        grad.addColorStop(0, gradTop);
+        grad.addColorStop(1, gradBot);
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.beginPath();
+        for (let i = 0; i < vals.length; i++) {
+          const x = this.pad.left + i * stepX;
+          const y = this.pad.top + ph - (Math.max(0, vals[i]) / maxV) * ph;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = p.primary;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = p.muted;
+        ctx.font = `11px ${p.fontMono}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("No signal samples", this.pad.left + pw / 2, this.pad.top + ph / 2);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  class DensityHistogramChart extends BaseCanvasChart {
+    constructor(canvas) {
+      super(canvas, null);
+      this.pad = { top: 8, right: 8, bottom: 18, left: 8 };
+      this.bins = [];
+      this.cursorFrac = 0;
+      this.durationSec = 60;
+      this.loaded = false;
+    }
+
+    setData(bins, cursorFrac, durationSec, loaded) {
+      this.bins = Array.isArray(bins) ? bins : [];
+      this.cursorFrac = Math.max(0, Math.min(1, Number(cursorFrac) || 0));
+      this.durationSec = Math.max(1, Number(durationSec) || 60);
+      this.loaded = Boolean(loaded);
+      this.render();
+    }
+
+    render() {
+      const ctx = this.ctx;
+      const w = this.width;
+      const h = this.height;
+      const p = readPalette();
+      ctx.save();
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      fillPlotBackdrop(ctx, w, h, p);
+
+      const pw = Math.max(40, w - this.pad.left - this.pad.right);
+      const ph = Math.max(20, h - this.pad.top - this.pad.bottom);
+
+      ctx.strokeStyle = p.grid;
+      ctx.lineWidth = 1;
+      const midY = Math.round(this.pad.top + ph * 0.5) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(this.pad.left, midY);
+      ctx.lineTo(this.pad.left + pw, midY);
+      ctx.stroke();
+
+      if (!this.loaded || !this.bins.length) {
+        ctx.fillStyle = p.muted;
+        ctx.font = `11px ${p.fontMono}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Load a PCAP capture to render anomaly density", this.pad.left + pw / 2, this.pad.top + ph / 2);
+        ctx.restore();
+        return;
+      }
+
+      const n = this.bins.length;
+      const gap = 2;
+      const bw = Math.max(2, (pw - gap * (n - 1)) / n);
+      for (let i = 0; i < n; i++) {
+        const b = this.bins[i];
+        const mag = Math.max(0.06, Math.min(1, Number(b.value) || 0));
+        const bh = mag * ph;
+        const x = this.pad.left + i * (bw + gap);
+        const y = this.pad.top + ph - bh;
+        ctx.fillStyle = b.severity === "critical" ? p.crit : b.severity === "warning" ? p.peak : p.primary;
+        ctx.globalAlpha = b.severity === "normal" ? 0.52 : 0.85;
+        ctx.fillRect(x, y, bw, bh);
+      }
+      ctx.globalAlpha = 1;
+
+      const cx = this.pad.left + this.cursorFrac * pw;
+      ctx.strokeStyle = p.text;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, this.pad.top - 2);
+      ctx.lineTo(cx, this.pad.top + ph + 2);
+      ctx.stroke();
+
+      ctx.fillStyle = p.axis;
+      ctx.font = `10px ${p.fontMono}`;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      ctx.fillText("0s", this.pad.left, this.pad.top + ph + 4);
+      ctx.textAlign = "center";
+      ctx.fillText(`${(this.durationSec / 2).toFixed(0)}s`, this.pad.left + pw / 2, this.pad.top + ph + 4);
+      ctx.textAlign = "right";
+      ctx.fillText(`${this.durationSec.toFixed(0)}s`, this.pad.left + pw, this.pad.top + ph + 4);
+
+      ctx.restore();
+    }
+  }
+
   global.SpectralCharts = {
     WaveformChart,
     SpectrumChart,
     WaterfallChart,
     AutocorrChart,
+    SparklineChart,
+    DensityHistogramChart,
   };
 })(window);

@@ -104,6 +104,7 @@ class FlowTracker:
         self._global_timestamps: Deque[float] = deque(maxlen=GLOBAL_MAX_EVENTS)
         self._global_sizes: Deque[int] = deque(maxlen=GLOBAL_MAX_EVENTS)
         self._global_flags: Deque[int] = deque(maxlen=GLOBAL_MAX_EVENTS)
+        self._global_protocols: Deque[str] = deque(maxlen=GLOBAL_MAX_EVENTS)
         self._total_packets: int = 0
         self._total_bytes: int = 0
         self._last_event_ts: float = 0.0
@@ -114,6 +115,7 @@ class FlowTracker:
             self._global_timestamps.clear()
             self._global_sizes.clear()
             self._global_flags.clear()
+            self._global_protocols.clear()
             self._total_packets = 0
             self._total_bytes = 0
             self._last_event_ts = 0.0
@@ -123,6 +125,7 @@ class FlowTracker:
             self._global_timestamps.append(pkt.timestamp)
             self._global_sizes.append(pkt.length)
             self._global_flags.append(pkt.tcp_flags)
+            self._global_protocols.append(pkt.protocol)
             self._total_packets += 1
             self._total_bytes += pkt.length
             if pkt.timestamp > self._last_event_ts:
@@ -206,11 +209,17 @@ class FlowTracker:
             ts_arr = np.asarray(self._global_timestamps, dtype=np.float64)
             sz_arr = np.asarray(self._global_sizes, dtype=np.float64)
             fl_arr = np.asarray(self._global_flags, dtype=np.int32)
+            pr_arr = np.asarray(self._global_protocols, dtype=object)
             ref_end = end_time if end_time is not None else (self._last_event_ts or time.time())
             start_ts = ref_end - window_sec
             mask = (ts_arr >= start_ts) & (ts_arr <= ref_end)
             ts_win = ts_arr[mask]
             sz_win = sz_arr[mask]
+            pr_win = pr_arr[mask]
+            tcp_n = int(np.sum(pr_win == "TCP"))
+            udp_n = int(np.sum(pr_win == "UDP"))
+            icmp_n = int(np.sum(pr_win == "ICMP"))
+            other_n = int(pr_win.size) - tcp_n - udp_n - icmp_n
             flags = self._compute_flag_stats(ts_arr, fl_arr, start_ts, ref_end)
             duration = max(window_sec, 1.0)
             return {
@@ -224,6 +233,7 @@ class FlowTracker:
                 "packet_rate": round(float(ts_win.size) / duration, 2),
                 "byte_rate": round(float(np.sum(sz_win)) / duration, 1) if sz_win.size else 0.0,
                 "flags": flags,
+                "protocol_mix": {"TCP": tcp_n, "UDP": udp_n, "ICMP": icmp_n, "OTHER": other_n},
                 "active_flows": len(self._flows),
             }
 

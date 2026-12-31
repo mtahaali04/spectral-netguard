@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import ipaddress
+import platform
 import socket
+import struct
+import subprocess
 from dataclasses import dataclass, field
 from typing import Tuple
 
@@ -48,7 +52,16 @@ SYN_ACK_RATIO_THRESHOLD = 4.0  # SYN / max(SYN-ACK, 1)
 DBSCAN_EPS = 0.85
 DBSCAN_MIN_SAMPLES = 2
 
-# Containment Safety Whitelist
+# Containment Safety Whitelist & IPS Policy
+CONTAINMENT_MODES: Tuple[str, ...] = ("monitor", "semi_auto", "armed_auto")
+CONTAINMENT_DEFAULT_MODE = "semi_auto"
+CONTAINMENT_AUTO_TTL_SEC = 300.0  # 0 => never expire
+SHAPE_RATE_PPS = 5.0
+SHAPE_BURST = 5
+CONTAINMENT_TEST_TARGET = "198.51.100.250"  # RFC 5737 TEST-NET-2 (distinct from SYN sim 198.51.100.77)
+NFT_TABLE = "spectral_netguard"
+AUDIT_MAX_ENTRIES = 500
+
 PROTECTED_CIDRS: Tuple[str, ...] = (
     "127.0.0.0/8",
     "::1/128",
@@ -57,6 +70,58 @@ PROTECTED_CIDRS: Tuple[str, ...] = (
     "255.255.255.255/32",
     "0.0.0.0/32",
 )
+
+
+def discover_default_gateways() -> Tuple[str, ...]:
+    """Best-effort discovery of OS default gateway IPs to protect from containment."""
+    gateways = set()
+    sys_name = platform.system().lower()
+    try:
+        if sys_name == "linux":
+            with open("/proc/net/route", "r", encoding="utf-8") as fh:
+                for line in fh.readlines()[1:]:
+                    parts = line.split()
+                    if len(parts) >= 3 and parts[1] == "00000000":
+                        gw_hex = parts[2]
+                        gw = socket.inet_ntoa(struct.pack("<L", int(gw_hex, 16)))
+                        if gw != "0.0.0.0":
+                            gateways.add(gw)
+        elif sys_name == "windows":
+            proc = subprocess.run(
+                ["route", "print", "-4", "0.0.0.0"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+            if proc.returncode == 0:
+                for line in proc.stdout.splitlines():
+                    tokens = line.split()
+                    if len(tokens) >= 3 and tokens[0] == "0.0.0.0" and tokens[1] == "0.0.0.0":
+                        try:
+                            addr = ipaddress.ip_address(tokens[2])
+                            if str(addr) != "0.0.0.0":
+                                gateways.add(str(addr))
+                        except ValueError:
+                            continue
+        elif sys_name == "darwin":
+            proc = subprocess.run(
+                ["route", "-n", "get", "default"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+            if proc.returncode == 0:
+                for line in proc.stdout.splitlines():
+                    stripped = line.strip()
+                    if stripped.startswith("gateway:"):
+                        candidate = stripped.split(":", 1)[1].strip()
+                        try:
+                            gateways.add(str(ipaddress.ip_address(candidate)))
+                        except ValueError:
+                            continue
+    except (OSError, ValueError, subprocess.SubprocessError, FileNotFoundError):
+        pass
+    return tuple(sorted(gateways))
 
 
 def discover_local_ips() -> Tuple[str, ...]:

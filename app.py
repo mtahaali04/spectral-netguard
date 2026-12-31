@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import csv
+import datetime
+import io
 import threading
 import time
 from collections import deque
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, Response, jsonify, render_template, request
 from flask_socketio import SocketIO, emit
 
 from config import (
@@ -46,6 +49,7 @@ class NetGuardRuntime:
             stft_nperseg=self.cfg.stft_nperseg,
             stft_noverlap=self.cfg.stft_noverlap,
         )
+        self.started_at: float = time.time()
         self.selected_flow_id: Optional[str] = None
         self.flow_tracker = FlowTracker()
         self.containment = ContainmentEngine(self.cfg.protected_cidrs)
@@ -53,7 +57,6 @@ class NetGuardRuntime:
         self.live = LiveCaptureManager()
         self.sim = SimulatorEngine(
             emit_callback=self._on_packets,
-            is_blocked=self.containment.is_blocked,
         )
         self._alerts: Deque[dict] = deque(maxlen=60)
         self._alert_seen: Dict[str, float] = {}
@@ -64,12 +67,18 @@ class NetGuardRuntime:
     def _on_packets(self, packets: List[PacketEvent]) -> None:
         if not packets:
             return
-        self.flow_tracker.ingest_batch(packets)
+        filtered = self.containment.filter_packets(packets)
+        if filtered:
+            self.flow_tracker.ingest_batch(filtered)
 
     def _on_live_packet(self, pkt: PacketEvent) -> None:
-        if self.containment.is_blocked(pkt.src_ip):
+        if not self.containment.admit(pkt):
             return
         self.flow_tracker.ingest(pkt)
+
+    def on_containment_changed(self) -> None:
+        if self.mode == "pcap" and self.pcap.packets:
+            self._rebuild_pcap_window(self.pcap.get_current_ts())
 
     def _record_alert(self, flow: dict) -> None:
         key = f"{flow['flow_id']}:{flow['classification']}"
@@ -111,6 +120,12 @@ class NetGuardRuntime:
                     "message": msg,
                 }
             )
+        if flow["severity"] == "critical":
+            self.containment.log_alert(
+                flow["src_ip"],
+                msg,
+                key=f"{flow['src_ip']}:{flow['classification']}",
+            )
 
     def _rebuild_pcap_window(self, target_ts: float, reset_alerts: bool = False) -> None:
         self.flow_tracker.reset()
@@ -120,7 +135,7 @@ class NetGuardRuntime:
                 self._alert_seen.clear()
                 self._pcap_record_alerts_once = True
         window_pkts = self.pcap.packets_up_to(target_ts, window_sec=max(self.dsp_config.window_sec * 1.5, 90.0))
-        filtered = [p for p in window_pkts if not self.containment.is_blocked(p.src_ip)]
+        filtered = self.containment.filter_window(window_pkts)
         self.flow_tracker.ingest_batch(filtered)
         self._pcap_last_replay_end = target_ts
 
@@ -137,6 +152,7 @@ class NetGuardRuntime:
             self._alerts.clear()
             self._alert_seen.clear()
             self.mode = mode
+            self.containment.set_ingest_mode(mode)
 
         if mode == "sim":
             self.sim.start(self.sim.scenario or DEFAULT_SCENARIO, prewarm_sec=36.0)
@@ -157,6 +173,7 @@ class NetGuardRuntime:
             self.sim.stop()
             self.live.stop()
             self.mode = "pcap"
+            self.containment.set_ingest_mode("pcap")
             self.selected_flow_id = None
             self._alerts.clear()
             self._alert_seen.clear()
@@ -169,6 +186,7 @@ class NetGuardRuntime:
             self.sim.stop()
             self.live.stop()
             self.mode = "pcap"
+            self.containment.set_ingest_mode("pcap")
             self.selected_flow_id = None
             self._alerts.clear()
             self._alert_seen.clear()
@@ -268,6 +286,15 @@ class NetGuardRuntime:
                 syn_ack_ratio_threshold=self.cfg.syn_ack_ratio_threshold,
             )
 
+            active_rule = self.containment.rule_for(snap["src_ip"])
+            cls_name = sc.get("classification", "")
+            if cls_name == "DDOS_SYN_FLOOD":
+                recommended_action = "SHAPE"
+            elif cls_name in ("C2_BEACON", "BEACON_SUSPECT"):
+                recommended_action = "DROP"
+            else:
+                recommended_action = None
+
             entry = {
                 "flow_id": snap["flow_id"],
                 "src_ip": snap["src_ip"],
@@ -294,7 +321,9 @@ class NetGuardRuntime:
                 "pmr_db": dsp_res["pmr_db"],
                 "acf_peak_lag": dsp_res["autocorr"]["peak_lag"],
                 "acf_peak_val": dsp_res["autocorr"]["peak_val"],
-                "blocked": self.containment.is_blocked(snap["src_ip"]),
+                "blocked": active_rule is not None,
+                "containment_action": active_rule["action"] if active_rule else None,
+                "recommended_action": recommended_action,
                 "cluster_id": -1,
                 **sc,
             }
@@ -302,22 +331,11 @@ class NetGuardRuntime:
 
             if allow_alerts and entry["severity"] in ("critical", "warning"):
                 self._record_alert(entry)
-                if (
-                    self.containment.auto_contain
-                    and entry["severity"] == "critical"
-                    and not entry["blocked"]
-                ):
-                    protected, _ = self.containment.is_protected(entry["src_ip"])
-                    if not protected:
-                        try:
-                            self.containment.block_ip(
-                                entry["src_ip"],
-                                reason=f"Auto-contain {entry['classification']} (P={entry['p_score']:.0f})",
-                                triggered_by="auto-contain",
-                            )
-                            entry["blocked"] = True
-                        except ContainmentError:
-                            pass
+                if entry["severity"] == "critical" and not entry["blocked"]:
+                    applied = self.containment.auto_contain_flow(entry)
+                    if applied is not None:
+                        entry["blocked"] = True
+                        entry["containment_action"] = applied["action"]
 
         clusters = cluster_flows(scored, eps=self.cfg.dbscan_eps, min_samples=self.cfg.dbscan_min_samples)
         scored.sort(
@@ -388,6 +406,7 @@ class NetGuardRuntime:
         }
 
     def build_telemetry_frame(self, flow_id: Optional[str] = None) -> dict:
+        self.containment.expire_rules()
         if self.mode == "pcap" and self.pcap.playing:
             delta = self.pcap.advance()
             if delta is not None:
@@ -403,17 +422,24 @@ class NetGuardRuntime:
         beacon_count = sum(1 for f in flows if f["classification"] in ("C2_BEACON", "BEACON_SUSPECT"))
         flood_count = sum(1 for f in flows if f["classification"] == "DDOS_SYN_FLOOD")
         critical_count = sum(1 for f in flows if f["severity"] == "critical")
+        flagged_count = sum(1 for f in flows if f["severity"] in ("critical", "warning"))
+
+        _sp_t, sp_sig = resample_series(
+            glob["timestamps"], glob["sizes"], fs=10.0, window_sec=30.0, end_time=glob["end_time"], metric="count"
+        )
+        sparkline = [round(float(v), 2) for v in sp_sig.tolist()]
 
         now = time.time()
         self._last_frame_ts = now
         return {
             "timestamp": round(now, 2),
+            "uptime_sec": round(max(0.0, now - self.started_at), 1),
             "mode": self.mode,
             "sim": self.sim.get_state(),
             "pcap": self.pcap.get_state(),
             "live": self.live.get_state(),
             "dsp_config": self.dsp_config.to_dict(),
-            "containment": self.containment.get_state(),
+            "containment": self.containment.get_state(now=now),
             "kpis": {
                 "packet_rate": glob["packet_rate"],
                 "byte_rate": glob["byte_rate"],
@@ -429,6 +455,19 @@ class NetGuardRuntime:
                 "flood_count": flood_count,
                 "critical_count": critical_count,
             },
+            "overview": {
+                "sparkline": sparkline,
+                "sparkline_fs": 10,
+                "protocol_mix": glob["protocol_mix"],
+                "syn_only": glob["flags"]["syn_only"],
+                "syn_ack": glob["flags"]["syn_ack"],
+                "syn_ack_ratio": glob["flags"]["syn_ack_ratio"],
+                "flow_health": {
+                    "total": len(flows),
+                    "flagged": flagged_count,
+                    "normal": max(0, len(flows) - flagged_count),
+                },
+            },
             "analysis": analysis,
             "flows": flows,
             "clusters": clusters,
@@ -436,13 +475,15 @@ class NetGuardRuntime:
         }
 
     def get_status(self) -> dict:
+        now = time.time()
         return {
             "mode": self.mode,
+            "uptime_sec": round(max(0.0, now - self.started_at), 1),
             "sim": self.sim.get_state(),
             "pcap": self.pcap.get_state(),
             "live": self.live.get_state(),
             "dsp_config": self.dsp_config.to_dict(),
-            "containment": self.containment.get_state(),
+            "containment": self.containment.get_state(now=now),
             "selected_flow_id": self.selected_flow_id,
             "last_frame_ts": round(self._last_frame_ts, 2),
         }
@@ -536,6 +577,7 @@ def create_app(testing: bool = False) -> Tuple[Flask, SocketIO, NetGuardRuntime]
             runtime.live.stop()
             runtime.pcap.set_playing(False)
             runtime.mode = "sim"
+            runtime.containment.set_ingest_mode("sim")
             runtime.selected_flow_id = None
             runtime.flow_tracker.reset()
             runtime._alerts.clear()
@@ -617,35 +659,156 @@ def create_app(testing: bool = False) -> Tuple[Flask, SocketIO, NetGuardRuntime]
 
     @app.route("/api/containment", methods=["GET"])
     def api_containment():
+        runtime.containment.expire_rules()
         return jsonify(runtime.containment.get_state())
 
+    def _parse_optional_float(val: Any) -> Optional[float]:
+        if val is None or val == "":
+            return None
+        return float(val)
+
     @app.route("/api/containment/block", methods=["POST"])
-    def api_containment_block():
+    @app.route("/api/containment/drop", methods=["POST"])
+    def api_containment_drop():
         data = request.get_json(silent=True) or {}
         ip = str(data.get("ip", "")).strip()
-        reason = str(data.get("reason", "Manual operator block")).strip()
+        reason = str(data.get("reason", "Manual operator drop")).strip()
         try:
-            record = runtime.containment.block_ip(ip, reason=reason, triggered_by="operator")
+            ttl = _parse_optional_float(data.get("ttl_sec"))
+            record = runtime.containment.drop_ip(ip, reason=reason, triggered_by="operator", ttl_sec=ttl)
+        except ValueError as exc:
+            return jsonify({"error": f"Invalid numeric parameter: {exc}", "containment": runtime.containment.get_state()}), 400
         except ContainmentError as exc:
             return jsonify({"error": str(exc), "containment": runtime.containment.get_state()}), exc.status_code
+        runtime.on_containment_changed()
+        return jsonify({"result": record, "containment": runtime.containment.get_state()})
+
+    @app.route("/api/containment/shape", methods=["POST"])
+    def api_containment_shape():
+        data = request.get_json(silent=True) or {}
+        ip = str(data.get("ip", "")).strip()
+        reason = str(data.get("reason", "Manual SYN rate-limit")).strip()
+        try:
+            ttl = _parse_optional_float(data.get("ttl_sec"))
+            rate = _parse_optional_float(data.get("rate_pps"))
+            burst_raw = data.get("burst")
+            burst = int(burst_raw) if burst_raw not in (None, "") else None
+            record = runtime.containment.shape_ip(
+                ip,
+                rate_pps=rate,
+                burst=burst,
+                reason=reason,
+                triggered_by="operator",
+                ttl_sec=ttl,
+            )
+        except ValueError as exc:
+            return jsonify({"error": f"Invalid numeric parameter: {exc}", "containment": runtime.containment.get_state()}), 400
+        except ContainmentError as exc:
+            return jsonify({"error": str(exc), "containment": runtime.containment.get_state()}), exc.status_code
+        runtime.on_containment_changed()
         return jsonify({"result": record, "containment": runtime.containment.get_state()})
 
     @app.route("/api/containment/unblock", methods=["POST"])
+    @app.route("/api/containment/rollback", methods=["POST"])
     def api_containment_unblock():
         data = request.get_json(silent=True) or {}
         ip = str(data.get("ip", "")).strip()
+        reason = str(data.get("reason", "Operator rollback")).strip() or "Operator rollback"
         try:
-            record = runtime.containment.unblock_ip(ip, triggered_by="operator")
+            record = runtime.containment.unblock_ip(ip, triggered_by="operator", reason=reason)
         except ContainmentError as exc:
             return jsonify({"error": str(exc), "containment": runtime.containment.get_state()}), exc.status_code
+        runtime.on_containment_changed()
         return jsonify({"result": record, "containment": runtime.containment.get_state()})
+
+    @app.route("/api/containment/release_all", methods=["POST"])
+    def api_containment_release_all():
+        try:
+            result = runtime.containment.release_all(triggered_by="operator")
+        except ContainmentError as exc:
+            return jsonify({"error": str(exc), "containment": runtime.containment.get_state()}), exc.status_code
+        runtime.on_containment_changed()
+        return jsonify({"result": result, "containment": runtime.containment.get_state()})
+
+    @app.route("/api/containment/mode", methods=["POST"])
+    def api_containment_mode():
+        data = request.get_json(silent=True) or {}
+        mode = str(data.get("mode", "")).strip().lower()
+        try:
+            active = runtime.containment.set_mode(mode, triggered_by="operator")
+        except ValueError as exc:
+            return jsonify({"error": str(exc), "containment": runtime.containment.get_state()}), 400
+        return jsonify({"result": {"mode": active}, "containment": runtime.containment.get_state()})
 
     @app.route("/api/containment/settings", methods=["POST"])
     def api_containment_settings():
         data = request.get_json(silent=True) or {}
-        if "auto_contain" in data:
-            runtime.containment.set_auto_contain(bool(data["auto_contain"]))
+        try:
+            if "mode" in data and data["mode"] is not None:
+                runtime.containment.set_mode(str(data["mode"]), triggered_by="operator")
+            elif "auto_contain" in data:
+                runtime.containment.set_auto_contain(bool(data["auto_contain"]))
+            runtime.containment.update_settings(
+                auto_ttl_sec=_parse_optional_float(data.get("auto_ttl_sec")),
+                shape_rate_pps=_parse_optional_float(data.get("shape_rate_pps")),
+                shape_burst=int(data["shape_burst"]) if data.get("shape_burst") not in (None, "") else None,
+            )
+        except (TypeError, ValueError) as exc:
+            return jsonify({"error": str(exc), "containment": runtime.containment.get_state()}), 400
         return jsonify({"containment": runtime.containment.get_state()})
+
+    @app.route("/api/containment/test", methods=["POST"])
+    def api_containment_test():
+        result = runtime.containment.run_self_test()
+        return jsonify({"result": result, "containment": runtime.containment.get_state()})
+
+    @app.route("/api/containment/audit", methods=["GET"])
+    def api_containment_audit():
+        fmt = str(request.args.get("format", "json")).strip().lower()
+        action = request.args.get("action") or None
+        download = request.args.get("download", "0") == "1"
+        entries = runtime.containment.get_audit(action=action)
+        if fmt == "csv":
+            buf = io.StringIO()
+            writer = csv.writer(buf)
+            cols = [
+                "timestamp_iso",
+                "action",
+                "rule_action",
+                "target_ip",
+                "reason",
+                "backend",
+                "packets_intercepted",
+                "ttl_remaining",
+                "triggered_by",
+                "outcome",
+            ]
+            writer.writerow(cols)
+            for e in entries:
+                ts_iso = datetime.datetime.fromtimestamp(
+                    float(e["timestamp"]), tz=datetime.timezone.utc
+                ).isoformat()
+                writer.writerow([
+                    ts_iso,
+                    e.get("action", ""),
+                    e.get("rule_action") or "",
+                    e.get("target_ip", ""),
+                    e.get("reason", ""),
+                    e.get("backend", ""),
+                    e.get("packets_intercepted", 0),
+                    "" if e.get("ttl_remaining") is None else e.get("ttl_remaining"),
+                    e.get("triggered_by", ""),
+                    e.get("outcome", ""),
+                ])
+            return Response(
+                buf.getvalue(),
+                mimetype="text/csv",
+                headers={"Content-Disposition": "attachment; filename=spectral-netguard-audit.csv"},
+            )
+        resp = jsonify({"entries": entries, "count": len(entries)})
+        if download:
+            resp.headers["Content-Disposition"] = "attachment; filename=spectral-netguard-audit.json"
+        return resp
 
     app.extensions["netguard_runtime"] = runtime
     app.extensions["netguard_stop_event"] = bg_stop

@@ -508,9 +508,7 @@
       speedSeg.sync((b) => Number(b.dataset.speed) === Number(pcap.speed || 1));
     }
 
-    els.pcapUploadBtn.addEventListener("click", () => els.pcapFileInput.click());
-    els.pcapFileInput.addEventListener("change", async () => {
-      const file = els.pcapFileInput.files && els.pcapFileInput.files[0];
+    async function uploadPcapFile(file) {
       if (!file) return;
       const fd = new FormData();
       fd.append("file", file);
@@ -524,12 +522,10 @@
         toast(`Loaded ${data.pcap.filename} (${data.pcap.packet_count} packets).`, "success");
       } catch (err) {
         toast(err.message || "PCAP upload failed.", "error");
-      } finally {
-        els.pcapFileInput.value = "";
       }
-    });
+    }
 
-    els.pcapDemoBtn.addEventListener("click", async () => {
+    async function loadDemoPcap() {
       try {
         const data = await apiPost("/api/pcap/demo", {});
         lastTicksSig = "";
@@ -539,7 +535,20 @@
       } catch (err) {
         toast(err.message || "Could not load sample PCAP.", "error");
       }
+    }
+
+    els.pcapUploadBtn.addEventListener("click", () => els.pcapFileInput.click());
+    els.pcapFileInput.addEventListener("change", async () => {
+      const file = els.pcapFileInput.files && els.pcapFileInput.files[0];
+      if (!file) return;
+      try {
+        await uploadPcapFile(file);
+      } finally {
+        els.pcapFileInput.value = "";
+      }
     });
+
+    els.pcapDemoBtn.addEventListener("click", loadDemoPcap);
 
     els.pcapPlayBtn.addEventListener("click", async () => {
       const action = els.pcapPlayBtn.textContent.trim().toLowerCase() === "pause" ? "pause" : "play";
@@ -577,6 +586,8 @@
       syncPcapState,
       syncPcapTicks,
       submitDsp,
+      uploadPcapFile,
+      loadDemoPcap,
       repositionAll() {
         methodSeg.reposition();
         speedSeg.reposition();
