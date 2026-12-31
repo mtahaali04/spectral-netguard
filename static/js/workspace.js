@@ -78,11 +78,23 @@
     return { label: "ALERT", cls: "badge-critical" };
   }
 
+  function flashClassForAudit(entry) {
+    const a = String(entry.action || "").toUpperCase();
+    const sub = String(entry.rule_action || "").toUpperCase();
+    if (a === "SYSTEM" || a === "POLICY") return "row-flash-sys";
+    if (a === "UNBLOCK" || a === "DRY_RUN") return "row-flash-ok";
+    if (a === "SHAPE" || (a === "AUTO" && sub === "SHAPE")) return "row-flash-shape";
+    return "row-flash-crit";
+  }
+
   function init(ctx) {
     const $ = (id) => document.getElementById(id);
 
     const dom = {
       appShell: $("appShell"),
+      railBackdrop: $("railBackdrop"),
+      mobileNavBtn: $("mobileNavBtn"),
+      railCloseBtn: $("railCloseBtn"),
       railCollapseBtn: $("railCollapseBtn"),
       railItems: Array.from(document.querySelectorAll(".rail-item[data-view]")),
       railModeTag: $("railModeTag"),
@@ -177,6 +189,7 @@
       pcapViewDur: $("pcapViewDur"),
       pcapViewScrubber: $("pcapViewScrubber"),
       pcapDensityCanvas: $("pcapDensityCanvas"),
+      pcapScrubberCard: $("pcapScrubberCard"),
       pcapSessionBody: $("pcapSessionBody"),
       pcapMetaFile: $("pcapMetaFile"),
       pcapMetaPackets: $("pcapMetaPackets"),
@@ -209,6 +222,13 @@
     let latestFrame = null;
     let isViewScrubbing = false;
     let drawerEntry = null;
+    let lastDrawerTrigger = null;
+    let defFlashSeeded = false;
+    const seenDefIds = new Set();
+    let incFlashSeeded = false;
+    const seenIncIds = new Set();
+    let threatFlashSeeded = false;
+    const seenThreatIps = new Set();
 
     const sigs = {
       threats: "",
@@ -222,13 +242,36 @@
       markers: "",
     };
 
-    // Rail collapse state
+    // Rail collapse state (desktop) & off-canvas nav drawer (tablet/mobile)
     function applyRail(collapsed) {
       dom.appShell.dataset.rail = collapsed ? "collapsed" : "expanded";
       dom.railCollapseBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
       dom.railCollapseBtn.setAttribute("aria-label", collapsed ? "Expand navigation" : "Collapse navigation");
-      window.requestAnimationFrame(() => repositionAll());
+      window.requestAnimationFrame(() => {
+        repositionAll();
+        if (ctx.onLayoutChanged) ctx.onLayoutChanged();
+      });
     }
+
+    function openMobileNav() {
+      dom.appShell.dataset.drawer = "open";
+      if (dom.railBackdrop) dom.railBackdrop.classList.add("open");
+      if (dom.mobileNavBtn) dom.mobileNavBtn.setAttribute("aria-expanded", "true");
+      if (dom.railCloseBtn) dom.railCloseBtn.focus();
+    }
+
+    function closeMobileNav() {
+      dom.appShell.dataset.drawer = "closed";
+      if (dom.railBackdrop) dom.railBackdrop.classList.remove("open");
+      if (dom.mobileNavBtn) dom.mobileNavBtn.setAttribute("aria-expanded", "false");
+    }
+
+    if (dom.mobileNavBtn) dom.mobileNavBtn.addEventListener("click", () => {
+      if (dom.appShell.dataset.drawer === "open") closeMobileNav();
+      else openMobileNav();
+    });
+    if (dom.railCloseBtn) dom.railCloseBtn.addEventListener("click", closeMobileNav);
+    if (dom.railBackdrop) dom.railBackdrop.addEventListener("click", closeMobileNav);
 
     const savedRail = localStorage.getItem("netguard-rail");
     const defaultCollapsed = savedRail ? savedRail === "collapsed" : window.innerWidth < 1500;
@@ -277,16 +320,26 @@
       manualActionSeg.reposition();
     }
 
-    // Audit Drawer
+    // Smooth Slide-Over Audit Drawer
     function closeDrawer() {
       drawerEntry = null;
-      dom.auditDrawer.classList.add("hidden");
-      dom.auditDrawerBackdrop.classList.add("hidden");
+      if (dom.auditDrawer.contains(document.activeElement) && document.activeElement.blur) {
+        document.activeElement.blur();
+      }
+      if (lastDrawerTrigger && document.contains(lastDrawerTrigger) && lastDrawerTrigger.focus) {
+        lastDrawerTrigger.focus();
+      }
+      lastDrawerTrigger = null;
+      dom.auditDrawer.classList.remove("open");
+      dom.auditDrawer.setAttribute("aria-hidden", "true");
+      dom.auditDrawerBackdrop.classList.remove("open");
+      dom.auditDrawerBackdrop.setAttribute("aria-hidden", "true");
     }
 
-    function openDrawer(entry) {
+    function openDrawer(entry, triggerEl = null) {
       if (!entry) return;
       drawerEntry = entry;
+      lastDrawerTrigger = triggerEl || document.activeElement;
       const badge = auditBadge(entry);
       const c = (latestFrame && latestFrame.containment) || {};
       const activeByIp = new Set((c.rules || []).map((r) => r.ip));
@@ -320,8 +373,10 @@
       dom.drawerInspectBtn.classList.toggle("hidden", !matchedFlow);
       dom.drawerInspectBtn.dataset.flowId = matchedFlow ? matchedFlow.flow_id : "";
 
-      dom.auditDrawerBackdrop.classList.remove("hidden");
-      dom.auditDrawer.classList.remove("hidden");
+      dom.auditDrawerBackdrop.classList.add("open");
+      dom.auditDrawerBackdrop.setAttribute("aria-hidden", "false");
+      dom.auditDrawer.classList.add("open");
+      dom.auditDrawer.setAttribute("aria-hidden", "false");
       dom.drawerCloseBtn.focus();
     }
 
@@ -342,7 +397,10 @@
     });
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && drawerEntry) closeDrawer();
+      if (e.key === "Escape") {
+        if (drawerEntry) closeDrawer();
+        else if (dom.appShell.dataset.drawer === "open") closeMobileNav();
+      }
     });
 
     // View switching
@@ -368,6 +426,7 @@
     function switchView(name) {
       const target = VALID_VIEWS.includes(name) ? name : "overview";
       currentView = target;
+      closeMobileNav();
       dom.views.forEach((v) => v.classList.toggle("active", v.id === `view-${target}`));
       dom.railItems.forEach((btn) => {
         const active = btn.dataset.view === target;
@@ -687,7 +746,7 @@
       if (!row) return;
       const id = Number(row.dataset.auditId);
       const entry = renderedAuditEntries.find((x) => Number(x.id) === id);
-      if (entry) openDrawer(entry);
+      if (entry) openDrawer(entry, row);
     });
 
     dom.auditTableBody.addEventListener("keydown", (e) => {
@@ -697,7 +756,7 @@
       e.preventDefault();
       const id = Number(row.dataset.auditId);
       const entry = renderedAuditEntries.find((x) => Number(x.id) === id);
-      if (entry) openDrawer(entry);
+      if (entry) openDrawer(entry, row);
     });
 
     dom.auditFilterTabs.forEach((chip) => {
@@ -786,6 +845,18 @@
           x.rule ? x.rule.action : "",
         ]),
       });
+      const newThreatIps = new Set();
+      if (!threatFlashSeeded && shown.length) {
+        shown.forEach((x) => seenThreatIps.add(x.ip));
+        threatFlashSeeded = true;
+      } else if (threatFlashSeeded) {
+        shown.forEach((x) => {
+          if (!seenThreatIps.has(x.ip)) {
+            seenThreatIps.add(x.ip);
+            newThreatIps.add(x.ip);
+          }
+        });
+      }
       if (tSig !== sigs.threats) {
         sigs.threats = tSig;
         if (!shown.length) {
@@ -844,9 +915,12 @@
                   `<button type="button" class="btn btn-sm js-ov-shape" data-ip="${ctx.escapeHtml(ip)}" data-reason="${reasonAttr}">${latch ? "Arm Shape" : "Shape"}</button>`;
               }
 
+              const flashCls = newThreatIps.has(ip)
+                ? (flow && flow.severity === "warning" ? " row-flash-suspect" : " row-flash-crit")
+                : "";
               const fid = flow ? `data-flow-id="${ctx.escapeHtml(flow.flow_id)}" tabindex="0"` : "";
               return `
-                <li class="threat-row${flow ? " clickable" : ""}" data-ip="${ctx.escapeHtml(ip)}" ${fid}>
+                <li class="threat-row${flow ? " clickable" : ""}${flashCls}" data-ip="${ctx.escapeHtml(ip)}" ${fid}>
                   <div class="threat-top">
                     <span class="mono threat-ip">${ctx.escapeHtml(ip)}</span>
                     <span class="badge ${typeCls}">${typeLabel}</span>
@@ -920,8 +994,20 @@
       const hasCrit = (frame.flows || []).some((f) => f.severity === "critical");
       dom.ovSummaryEmpty.classList.toggle("hidden", hasCrit || rules.length > 0);
 
-      // Bottom Left: Defense Log (up to 14 rows)
+      // Bottom Left: Defense Log (up to 14 rows, one-shot flash on newly prepended IDs only)
       const logEntries = (c.audit_log || []).slice(0, 14);
+      const newDefIds = new Set();
+      if (!defFlashSeeded && logEntries.length) {
+        logEntries.forEach((e) => seenDefIds.add(e.id));
+        defFlashSeeded = true;
+      } else if (defFlashSeeded) {
+        logEntries.forEach((e) => {
+          if (!seenDefIds.has(e.id)) {
+            seenDefIds.add(e.id);
+            newDefIds.add(e.id);
+          }
+        });
+      }
       const logSig = JSON.stringify(logEntries.map((e) => [e.id, e.action, e.target_ip, activeByIp.has(e.target_ip)]));
       if (logSig !== sigs.defLog) {
         sigs.defLog = logSig;
@@ -932,8 +1018,9 @@
             .map((e) => {
               const badge = auditBadge(e);
               const canRb = activeByIp.has(e.target_ip) && (e.action === "DROP" || e.action === "SHAPE" || e.action === "AUTO");
+              const flashCls = newDefIds.has(e.id) ? ` ${flashClassForAudit(e)}` : "";
               return `
-                <li class="defense-row">
+                <li class="defense-row${flashCls}">
                   <span class="panel-meta mono">${ctx.formatTime(e.timestamp)}</span>
                   <span class="badge ${badge.cls}">${badge.label}</span>
                   <span class="mono defense-ip">${ctx.escapeHtml(e.target_ip || "-")}</span>
@@ -1030,17 +1117,20 @@
         renderHostIfaces(hostList);
       }
 
-      // Interception Activity Card
-      dom.interceptStatsMeta.textContent = `${(stats.packets_inspected || 0).toLocaleString()} inspected`;
-      const iSig = JSON.stringify([stats.packets_dropped, stats.packets_shaped, rules.map((r) => [r.ip, r.action, r.packets_intercepted])]);
+      // Interception Activity Card (Fix #1: unified inspected count across header & KPI card)
+      const inspectedCount = Number(stats.packets_inspected || 0);
+      const droppedCount = Number(stats.packets_dropped || 0);
+      const shapedCount = Number(stats.packets_shaped || 0);
+      dom.interceptStatsMeta.textContent = `${inspectedCount.toLocaleString()} inspected`;
+      const iSig = JSON.stringify([rules.length > 0, droppedCount, shapedCount, rules.map((r) => [r.ip, r.action, r.packets_intercepted])]);
       if (iSig !== sigs.intercept) {
         sigs.intercept = iSig;
         if (!rules.length) {
           dom.interceptionBars.innerHTML = `
             <div class="intercept-empty-grid">
-              <div class="intercept-stat"><span class="kpi-label">Inspected</span><span class="mono intercept-stat-val">${(stats.packets_inspected || 0).toLocaleString()}</span></div>
-              <div class="intercept-stat"><span class="kpi-label">Total Dropped</span><span class="mono intercept-stat-val text-crit">${(stats.packets_dropped || 0).toLocaleString()}</span></div>
-              <div class="intercept-stat"><span class="kpi-label">Total Shaped</span><span class="mono intercept-stat-val text-shape">${(stats.packets_shaped || 0).toLocaleString()}</span></div>
+              <div class="intercept-stat"><span class="kpi-label">Inspected</span><span class="mono intercept-stat-val js-intercept-inspected">${inspectedCount.toLocaleString()}</span></div>
+              <div class="intercept-stat"><span class="kpi-label">Total Dropped</span><span class="mono intercept-stat-val text-crit">${droppedCount.toLocaleString()}</span></div>
+              <div class="intercept-stat"><span class="kpi-label">Total Shaped</span><span class="mono intercept-stat-val text-shape">${shapedCount.toLocaleString()}</span></div>
               <div class="intercept-stat"><span class="kpi-label">Backend</span><span class="mono intercept-stat-val text-ok">${ctx.escapeHtml(backendLabel(c))}</span></div>
             </div>`;
         } else {
@@ -1060,6 +1150,9 @@
             })
             .join("");
         }
+      } else {
+        const liveInspEl = dom.interceptionBars.querySelector(".js-intercept-inspected");
+        if (liveInspEl) liveInspEl.textContent = inspectedCount.toLocaleString();
       }
     }
 
@@ -1128,6 +1221,19 @@
         return true;
       }).slice(0, 200);
 
+      const newIncIds = new Set();
+      if (!incFlashSeeded && all.length) {
+        all.forEach((e) => seenIncIds.add(e.id));
+        incFlashSeeded = true;
+      } else if (incFlashSeeded) {
+        all.forEach((e) => {
+          if (!seenIncIds.has(e.id)) {
+            seenIncIds.add(e.id);
+            newIncIds.add(e.id);
+          }
+        });
+      }
+
       renderedAuditEntries = filtered;
       const sig = JSON.stringify(filtered.map((e) => [e.id, e.packets_intercepted]));
       if (sig === sigs.audit) return;
@@ -1141,8 +1247,9 @@
       dom.auditTableBody.innerHTML = filtered
         .map((e) => {
           const badge = auditBadge(e);
+          const flashCls = newIncIds.has(e.id) ? ` ${flashClassForAudit(e)}` : "";
           return `
-            <tr data-audit-id="${e.id}" tabindex="0" class="audit-row">
+            <tr data-audit-id="${e.id}" tabindex="0" class="audit-row${flashCls}">
               <td class="mono">${ctx.formatTime(e.timestamp)}</td>
               <td><span class="badge ${badge.cls}">${badge.label}</span></td>
               <td class="mono">${ctx.escapeHtml(e.target_ip || "-")}</td>
@@ -1156,23 +1263,25 @@
         .join("");
     }
 
-    // Render PCAP Replay Forensic View
+    // Render PCAP Replay Forensic View (Fix #3: strictly scoped to loaded PCAP capture)
     function renderPcapView(frame) {
       const p = frame.pcap || {};
       const loaded = Boolean(p.loaded);
+      const pcapActive = loaded && frame.mode === "pcap";
       const dur = Math.max(1, Number(p.duration_sec) || 60);
       const pos = Math.max(0, Math.min(dur, Number(p.position_sec) || 0));
 
+      if (dom.pcapScrubberCard) dom.pcapScrubberCard.classList.toggle("pcap-empty-state", !loaded);
       dom.pcapSessionBody.classList.toggle("hidden", !loaded);
       dom.pcapViewPlayBtn.textContent = p.playing ? "Pause" : "Play";
-      dom.pcapViewPlayBtn.disabled = !loaded;
-      dom.pcapStepBackBtn.disabled = !loaded;
-      dom.pcapStepFwdBtn.disabled = !loaded;
-      dom.pcapViewScrubber.disabled = !loaded;
+      dom.pcapViewPlayBtn.disabled = !pcapActive;
+      dom.pcapStepBackBtn.disabled = !pcapActive;
+      dom.pcapStepFwdBtn.disabled = !pcapActive;
+      dom.pcapViewScrubber.disabled = !pcapActive;
       dom.pcapViewScrubber.max = String(dur);
       if (!isViewScrubbing) {
-        dom.pcapViewScrubber.value = String(pos);
-        dom.pcapViewCur.textContent = formatTimecode(pos);
+        dom.pcapViewScrubber.value = String(pcapActive ? pos : 0);
+        dom.pcapViewCur.textContent = formatTimecode(pcapActive ? pos : 0);
       }
       dom.pcapViewDur.textContent = formatTimecode(dur);
       dom.pcapViewSpeed.textContent = `${p.speed || 1}x`;
@@ -1189,7 +1298,7 @@
       if (densityChart) {
         const bins = [];
         const stft = frame.analysis && frame.analysis.dsp && frame.analysis.dsp.stft;
-        if (loaded && stft && stft.power_db && stft.power_db.length > 2 && stft.times && stft.times.length > 1) {
+        if (pcapActive && stft && stft.power_db && stft.power_db.length > 2 && stft.times && stft.times.length > 1) {
           const nCols = stft.times.length;
           const peaks = [];
           for (let c = 0; c < nCols; c++) {
@@ -1208,18 +1317,22 @@
             const sev = pk >= med + 10 ? "critical" : pk >= med + 5 ? "warning" : "normal";
             bins.push({ value: norm, severity: sev });
           });
-        } else if (loaded) {
+        } else if (pcapActive) {
           for (let i = 0; i < 28; i++) bins.push({ value: 0.25, severity: "normal" });
         }
-        densityChart.setData(bins, pos / dur, dur, loaded);
+        densityChart.setData(bins, pos / dur, dur, pcapActive);
       }
 
-      const alerts = (frame.alerts || []).slice(0, 20);
+      const alerts = pcapActive ? (frame.alerts || []).slice(0, 20) : [];
       dom.pcapMarkerCount.textContent = String(alerts.length);
-      const mSig = JSON.stringify(alerts.map((a) => [a.id, a.message]));
+      const mSig = JSON.stringify([loaded, frame.mode, p.filename || "", alerts.map((a) => [a.id, a.message])]);
       if (mSig !== sigs.markers) {
         sigs.markers = mSig;
-        if (!alerts.length) {
+        if (!loaded) {
+          dom.pcapMarkerList.innerHTML = `<li class="empty-state">No PCAP capture loaded \u2014 drop a .pcap file above or load the built-in sample capture to inspect markers.</li>`;
+        } else if (!pcapActive) {
+          dom.pcapMarkerList.innerHTML = `<li class="empty-state">Capture loaded (${ctx.escapeHtml(p.filename || "capture.pcap")}) \u2014 switch to PCAP mode to inspect markers.</li>`;
+        } else if (!alerts.length) {
           dom.pcapMarkerList.innerHTML = `<li class="empty-state">No anomaly markers detected in the current window.</li>`;
         } else {
           dom.pcapMarkerList.innerHTML = alerts
@@ -1243,6 +1356,10 @@
       const c = frame.containment || {};
       const mode = c.mode || "semi_auto";
       const meta = MODE_META[mode] || MODE_META.semi_auto;
+      const posture = mode === "armed_auto"
+        ? "armed"
+        : ((frame.kpis && frame.kpis.critical_count > 0) ? "critical" : "nominal");
+      dom.appShell.dataset.posture = posture;
       dom.containModePill.textContent = meta.label;
       dom.containModePill.className = `mode-pill ${meta.cls}`;
       dom.railModeTag.textContent = (frame.mode || "sim").toUpperCase();

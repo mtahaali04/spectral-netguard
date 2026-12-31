@@ -80,9 +80,11 @@
   --border-default: rgba(255, 255, 255, 0.13);
   --border-strong: rgba(255, 255, 255, 0.22);
 
-  /* Ambient Canvas Texture */
+  /* Ambient Canvas Texture (dot grid stays static; wash crossfades via .views-wash) */
   --canvas-dots: radial-gradient(rgba(63, 216, 164, 0.045) 1px, transparent 1px);
-  --canvas-glow: radial-gradient(ellipse 80% 36% at 50% 0%, rgba(63, 216, 164, 0.04), transparent 72%);
+  --wash-nominal: radial-gradient(ellipse 75% 100% at 50% 0%, rgba(63, 216, 164, 0.065), transparent 72%);
+  --wash-critical: radial-gradient(ellipse 75% 100% at 50% 0%, rgba(240, 86, 83, 0.07), transparent 72%);
+  --wash-armed: radial-gradient(ellipse 75% 100% at 50% 0%, rgba(187, 153, 246, 0.065), rgba(63, 216, 164, 0.03) 45%, transparent 74%);
 
   /* Typography Contrast */
   --text-primary: oklch(0.94 0.006 165);
@@ -200,9 +202,11 @@
   --border-default: oklch(0.775 0.014 90);
   --border-strong: oklch(0.665 0.016 90);
 
-  /* Ambient Canvas Texture */
+  /* Ambient Canvas Texture (dot grid stays static; wash crossfades via .views-wash) */
   --canvas-dots: radial-gradient(rgba(11, 101, 69, 0.055) 1px, transparent 1px);
-  --canvas-glow: radial-gradient(ellipse 80% 36% at 50% 0%, rgba(11, 101, 69, 0.035), transparent 72%);
+  --wash-nominal: radial-gradient(ellipse 75% 100% at 50% 0%, rgba(11, 101, 69, 0.048), transparent 72%);
+  --wash-critical: radial-gradient(ellipse 75% 100% at 50% 0%, rgba(188, 23, 36, 0.055), transparent 72%);
+  --wash-armed: radial-gradient(ellipse 75% 100% at 50% 0%, rgba(107, 60, 168, 0.05), transparent 74%);
 
   /* Typography Contrast */
   --text-primary: oklch(0.205 0.014 175);

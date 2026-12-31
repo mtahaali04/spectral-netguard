@@ -105,17 +105,23 @@
       this.hoverY = null;
       this.lastData = null;
 
-      this._resizeObserver = new ResizeObserver(() => {
-        this._syncSize();
-        this.render();
-      });
+      this._resizeRaf = 0;
+      this._scheduleResize = () => {
+        if (this._resizeRaf) return;
+        this._resizeRaf = window.requestAnimationFrame(() => {
+          this._resizeRaf = 0;
+          const parent = this.canvas.parentElement;
+          if (!parent || parent.clientWidth < 10 || parent.clientHeight < 10) return;
+          this._syncSize();
+          this.render();
+        });
+      };
+      this._resizeObserver = new ResizeObserver(this._scheduleResize);
       if (this.canvas.parentElement) {
         this._resizeObserver.observe(this.canvas.parentElement);
       }
-      window.addEventListener("resize", () => {
-        this._syncSize();
-        this.render();
-      });
+      window.addEventListener("resize", this._scheduleResize);
+      window.addEventListener("orientationchange", this._scheduleResize);
       this._syncSize();
 
       this.canvas.addEventListener("pointermove", (e) => {
@@ -135,9 +141,9 @@
 
     _syncSize() {
       const parent = this.canvas.parentElement;
-      if (!parent) return;
+      if (!parent || parent.clientWidth < 10 || parent.clientHeight < 10) return;
       const w = Math.max(120, Math.floor(parent.clientWidth));
-      const h = Math.max(80, Math.floor(parent.clientHeight));
+      const h = Math.max(48, Math.floor(parent.clientHeight));
       this.width = w;
       this.height = h;
       this.dpr = Math.min(window.devicePixelRatio || 1, 2);

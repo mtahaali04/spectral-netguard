@@ -389,11 +389,20 @@
       lab.repositionAll();
       if (viewName === "lab") {
         [waveChart, specChart, waterfallChart, acfChart].forEach((c) => {
-          c._syncSize();
-          c.render();
+          c._scheduleResize();
         });
       }
     },
+    onLayoutChanged: () => {
+      [waveChart, specChart, waterfallChart, acfChart].forEach((c) => c._scheduleResize());
+      if (workspace && workspace.sparkChart) workspace.sparkChart._scheduleResize();
+      if (workspace && workspace.densityChart) workspace.densityChart._scheduleResize();
+    },
+  });
+
+  window.addEventListener("hashchange", () => {
+    const h = (window.location.hash || "").replace("#", "");
+    if (h) workspace.switchView(h);
   });
 
   tour = window.SpectralTour.init({ switchView: workspace.switchView });

@@ -40,7 +40,11 @@ import matplotlib  # noqa: E402
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.colors import to_rgba  # noqa: E402
 from matplotlib.gridspec import GridSpec  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
+from matplotlib.ticker import FuncFormatter  # noqa: E402
 
 from config import MIN_PACKETS_FOR_SCORING, P_SCORE_CRITICAL, P_SCORE_WARNING  # noqa: E402
 from core.capture import PacketEvent, TCP_ACK, TCP_PSH  # noqa: E402
@@ -406,6 +410,7 @@ def run_jitter_ablation() -> Tuple[List[dict], dict]:
         normal_summary[method] = {
             "n_flows": int(arr.size),
             "mean_p_score": round(float(np.mean(arr)), 2),
+            "median_p_score": round(float(np.median(arr)), 2),
             "std_p_score": round(float(np.std(arr)), 2),
             "p95_p_score": round(float(np.percentile(arr, 95)), 2),
             "max_p_score": round(float(np.max(arr)), 2),
@@ -728,12 +733,16 @@ def plot_jitter_ablation(rows: List[dict], normal_summary: dict, out_path: Path)
     )
     ax2.set_title("Median Dominant Freq Error (|f_det − f_true| / f_true)", fontsize=10.8, fontweight="bold", loc="left", pad=8, color=PALETTE["text"])
     ax2.set_xlabel("Timing Jitter (± % of period)", fontsize=9.2)
-    ax2.set_ylabel("Relative Frequency Error (%)", fontsize=9.2)
+    ax2.set_ylabel("Relative Frequency Error (%, symlog)", fontsize=9.2)
     ax2.set_xticks([int(j * 100) for j in JITTER_RATIOS])
-    ax2.set_ylim(-120, max(120, ax2.get_ylim()[1] * 1.24))
+    ax2.set_yscale("symlog", linthresh=15.0, linscale=1.15)
+    ax2.set_yticks([0, 5, 10, 20, 50, 100, 500, 2000])
+    ax2.yaxis.set_major_formatter(FuncFormatter(lambda v, _pos: f"{int(round(v))}"))
+    ax2.yaxis.set_minor_locator(plt.NullLocator())
+    ax2.set_ylim(-1.2, 5200)
     ax2.legend(
         frameon=True, facecolor=PALETTE["fig_bg"], edgecolor=PALETTE["spine"],
-        labelcolor=PALETTE["text_sec"], fontsize=7.2, loc="upper left", bbox_to_anchor=(0.01, 0.81), ncol=2,
+        labelcolor=PALETTE["text_sec"], fontsize=7.2, loc="upper left", bbox_to_anchor=(0.01, 0.805), ncol=2,
     )
 
     # Panel 3: Mean P-Score Separation (Beacon - Normal)
@@ -754,41 +763,55 @@ def plot_jitter_ablation(rows: List[dict], normal_summary: dict, out_path: Path)
         labelcolor=PALETTE["text_sec"], fontsize=8.0, loc="lower left",
     )
 
-    # Panel 4: Background/Normal Flow FPR & Mean/P95 P-Score by Estimator
+    # Panel 4: Benign P-Score Margin (Median / p95 / Max) & FPR
     ax4 = fig.add_subplot(gs[1, 1])
     _style_ax(ax4)
     labels = ["Raw FFT", "Welch PSD", "Lomb-Scargle"]
     keys = ["fft", "welch", "lomb_scargle"]
+    by_est = normal_summary["by_estimator"]
+    n_evals = normal_summary["total_normal_flow_evals_per_estimator"]
     x = np.arange(len(keys))
-    w = 0.26
-    fpr_crit = [normal_summary["by_estimator"][k]["fpr_critical_pct"] for k in keys]
-    fpr_warn = [normal_summary["by_estimator"][k]["fpr_warning_pct"] for k in keys]
-    p95 = [normal_summary["by_estimator"][k]["p95_p_score"] for k in keys]
+    w = 0.24
+    medians = [by_est[k].get("median_p_score", by_est[k]["mean_p_score"]) for k in keys]
+    p95s = [by_est[k]["p95_p_score"] for k in keys]
+    maxes = [by_est[k]["max_p_score"] for k in keys]
+    max_fpr = max(
+        max(by_est[k]["fpr_warning_pct"], by_est[k]["fpr_critical_pct"]) for k in keys
+    )
 
-    b1 = ax4.bar(x - w / 2, fpr_crit, width=w, color=PALETTE["critical"], edgecolor=PALETTE["fig_bg"], label="FPR @ Critical (P ≥ 68)")
-    b2 = ax4.bar(x + w / 2, fpr_warn, width=w, color=PALETTE["fft"], edgecolor=PALETTE["fig_bg"], label="FPR @ Warning (P ≥ 50)")
-    for bars in (b1, b2):
+    bm = ax4.bar(x - w, medians, width=w, color=PALETTE["lomb_scargle"], edgecolor=PALETTE["fig_bg"], label="Median")
+    bp = ax4.bar(x, p95s, width=w, color=PALETTE["welch"], edgecolor=PALETTE["fig_bg"], label="p95")
+    bx = ax4.bar(x + w, maxes, width=w, color=PALETTE["fft"], edgecolor=PALETTE["fig_bg"], label="Max")
+    for bars in (bm, bp, bx):
         for bar in bars:
             h = bar.get_height()
             ax4.text(
-                bar.get_x() + bar.get_width() / 2, h + 0.15, f"{h:.2f}%",
-                ha="center", va="bottom", color=PALETTE["text"], fontsize=8.0, fontweight="bold",
+                bar.get_x() + bar.get_width() / 2, h + 1.1, f"{h:.1f}",
+                ha="center", va="bottom", color=PALETTE["text"], fontsize=7.6, fontweight="bold",
             )
+    ax4.axhline(P_SCORE_WARNING, color=PALETTE["text_muted"], linestyle="--", linewidth=1.15)
+    ax4.axhline(P_SCORE_CRITICAL, color=PALETTE["critical"], linestyle="--", linewidth=1.25)
+    ax4.text(2.45, P_SCORE_WARNING + 1.2, f"Warning (P = {int(P_SCORE_WARNING)})", ha="right", va="bottom", color=PALETTE["text_sec"], fontsize=7.6)
+    ax4.text(2.45, P_SCORE_CRITICAL + 1.2, f"Critical (P = {int(P_SCORE_CRITICAL)})", ha="right", va="bottom", color=PALETTE["critical"], fontsize=7.6, fontweight="bold")
+    ax4.text(
+        0.02, 0.96,
+        f"FPR = {max_fpr:.2f}% @ P≥{int(P_SCORE_WARNING)} & P≥{int(P_SCORE_CRITICAL)} (n = {n_evals:,})",
+        transform=ax4.transAxes, ha="left", va="top",
+        color=PALETTE["welch"], fontsize=8.2, fontweight="bold",
+        bbox=dict(boxstyle="round,pad=0.35", facecolor=PALETTE["fig_bg"], edgecolor=PALETTE["welch"], linewidth=1.0, alpha=0.96),
+    )
     ax4.set_title(
-        f"Normal/Bursty Flow False-Positive Rate (n={normal_summary['total_normal_flow_evals_per_estimator']:,} evals)",
+        f"Benign P-Score Margin & FPR (n={n_evals:,} Normal/Bursty Flows)",
         fontsize=10.8, fontweight="bold", loc="left", pad=8,
     )
     ax4.set_xticks(x)
-    ax4.set_xticklabels(
-        [f"{lbl}\n(p95 P={p:.1f})" for lbl, p in zip(labels, p95)],
-        color=PALETTE["text_sec"], fontsize=8.5,
-    )
-    ax4.set_ylabel("False Positive Rate (%)", fontsize=9.2)
-    top_y = max(max(fpr_warn + fpr_crit) * 1.45, 2.0)
-    ax4.set_ylim(0, top_y)
+    ax4.set_xticklabels(labels, color=PALETTE["text_sec"], fontsize=8.6)
+    ax4.set_ylabel("Benign P-Score (0–100)", fontsize=9.2)
+    ax4.set_yticks([0, 10, 20, 30, 40, 50, 60, 70, 80])
+    ax4.set_ylim(0, 82)
     ax4.legend(
         frameon=True, facecolor=PALETTE["fig_bg"], edgecolor=PALETTE["spine"],
-        labelcolor=PALETTE["text_sec"], fontsize=8.0, loc="upper right",
+        labelcolor=PALETTE["text_sec"], fontsize=7.8, loc="center left", bbox_to_anchor=(0.015, 0.72), ncol=3,
     )
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -798,8 +821,8 @@ def plot_jitter_ablation(rows: List[dict], normal_summary: dict, out_path: Path)
 
 def plot_filter_ablation(rows: List[dict], out_path: Path) -> None:
     _apply_dark_rc()
-    fig = plt.figure(figsize=(14.6, 5.8), dpi=170, facecolor=PALETTE["fig_bg"])
-    gs = GridSpec(1, 3, figure=fig, wspace=0.23, left=0.055, right=0.975, top=0.77, bottom=0.22)
+    fig = plt.figure(figsize=(14.6, 6.0), dpi=170, facecolor=PALETTE["fig_bg"])
+    gs = GridSpec(1, 3, figure=fig, wspace=0.23, left=0.055, right=0.975, top=0.79, bottom=0.23)
 
     fig.suptitle(
         "Spectral NetGuard — Butterworth Bandpass Filter Ablation (ON vs OFF)",
@@ -840,8 +863,8 @@ def plot_filter_ablation(rows: List[dict], out_path: Path) -> None:
     _style_ax(ax1)
     y_off = [r["beacon_band_snr_db"] for r in sub_off]
     y_on = [r["beacon_band_snr_db"] for r in sub_on]
-    ax1.bar(x - w / 2, y_off, width=w, color=PALETTE["fft"], edgecolor=PALETTE["fig_bg"], label="Filter OFF")
-    ax1.bar(x + w / 2, y_on, width=w, color=PALETTE["welch"], edgecolor=PALETTE["fig_bg"], label="Bandpass ON")
+    ax1.bar(x - w / 2, y_off, width=w, color=PALETTE["fft"], edgecolor=PALETTE["fig_bg"])
+    ax1.bar(x + w / 2, y_on, width=w, color=PALETTE["welch"], edgecolor=PALETTE["fig_bg"])
     for i, (off_v, on_v) in enumerate(zip(y_off, y_on)):
         delta = on_v - off_v
         sign = "+" if delta >= 0 else ""
@@ -853,15 +876,14 @@ def plot_filter_ablation(rows: List[dict], out_path: Path) -> None:
     ax1.set_xticks(x)
     ax1.set_xticklabels(xticks, color=PALETTE["text_sec"], fontsize=8.5)
     ax1.set_ylim(min(-5.0, min(y_off + y_on) - 2.0), max(y_off + y_on) + 9.0)
-    ax1.legend(frameon=True, facecolor=PALETTE["fig_bg"], edgecolor=PALETTE["spine"], labelcolor=PALETTE["text_sec"], fontsize=8.0, loc="upper right", ncol=2)
 
     # Panel 2: Dominant Frequency Recovery Rate (%)
     ax2 = fig.add_subplot(gs[0, 1])
     _style_ax(ax2)
     r_off = [r["freq_recovery_rate_pct"] for r in sub_off]
     r_on = [r["freq_recovery_rate_pct"] for r in sub_on]
-    b1 = ax2.bar(x - w / 2, r_off, width=w, color=PALETTE["fft"], edgecolor=PALETTE["fig_bg"], label="Filter OFF")
-    b2 = ax2.bar(x + w / 2, r_on, width=w, color=PALETTE["welch"], edgecolor=PALETTE["fig_bg"], label="Bandpass ON")
+    b1 = ax2.bar(x - w / 2, r_off, width=w, color=PALETTE["fft"], edgecolor=PALETTE["fig_bg"])
+    b2 = ax2.bar(x + w / 2, r_on, width=w, color=PALETTE["welch"], edgecolor=PALETTE["fig_bg"])
     for bars, dx in ((b1, -0.02), (b2, 0.02)):
         for bar in bars:
             h = bar.get_height()
@@ -870,30 +892,60 @@ def plot_filter_ablation(rows: List[dict], out_path: Path) -> None:
     ax2.set_ylabel("Recovery Rate (%)", fontsize=9.2)
     ax2.set_xticks(x)
     ax2.set_xticklabels(xticks, color=PALETTE["text_sec"], fontsize=8.5)
-    ax2.set_ylim(0, 122)
-    ax2.legend(frameon=True, facecolor=PALETTE["fig_bg"], edgecolor=PALETTE["spine"], labelcolor=PALETTE["text_sec"], fontsize=8.0, loc="upper right", ncol=2)
+    ax2.set_ylim(0, 118)
+    ax2.set_yticks([0, 20, 40, 60, 80, 100])
 
     # Panel 3: Signal-Path P-Score (isolated score_flow contribution)
     ax3 = fig.add_subplot(gs[0, 2])
     _style_ax(ax3)
     p_off = [r["signal_p_score"] for r in sub_off]
     p_on = [r["signal_p_score"] for r in sub_on]
-    b3 = ax3.bar(x - w / 2, p_off, width=w, color=PALETTE["fft"], edgecolor=PALETTE["fig_bg"], label="Filter OFF")
-    b4 = ax3.bar(x + w / 2, p_on, width=w, color=PALETTE["welch"], edgecolor=PALETTE["fig_bg"], label="Bandpass ON")
-    ax3.axhline(P_SCORE_CRITICAL, color=PALETTE["critical"], linestyle="--", linewidth=1.1, label=f"Critical ({int(P_SCORE_CRITICAL)})")
-    ax3.axhline(P_SCORE_WARNING, color=PALETTE["text_muted"], linestyle=":", linewidth=1.0, label=f"Warning ({int(P_SCORE_WARNING)})")
+    b3 = []
+    for i, r in enumerate(sub_off):
+        if r["freq_recovery_rate_pct"] <= 0.0:
+            bars = ax3.bar(
+                x[i] - w / 2, p_off[i], width=w,
+                facecolor=to_rgba(PALETTE["fft"], 0.34),
+                edgecolor=PALETTE["fft"], linewidth=1.05, hatch="///",
+            )
+        else:
+            bars = ax3.bar(
+                x[i] - w / 2, p_off[i], width=w,
+                facecolor=PALETTE["fft"], edgecolor=PALETTE["fig_bg"],
+            )
+        b3.extend(bars)
+    b4 = ax3.bar(x + w / 2, p_on, width=w, facecolor=PALETTE["welch"], edgecolor=PALETTE["fig_bg"])
+    ax3.axhline(P_SCORE_CRITICAL, color=PALETTE["critical"], linestyle="--", linewidth=1.15)
+    ax3.axhline(P_SCORE_WARNING, color=PALETTE["text_muted"], linestyle=":", linewidth=1.1)
     for bars in (b3, b4):
         for bar in bars:
             h = bar.get_height()
             ax3.text(bar.get_x() + bar.get_width() / 2, h + 1.5, f"{h:.1f}", ha="center", va="bottom", color=PALETTE["text"], fontsize=7.6, fontweight="bold")
+    ax3.text(
+        0.5, 0.965, "Hatched: 0% f0 recovery (interferer lock)",
+        transform=ax3.transAxes, ha="center", va="top",
+        color=PALETTE["text_sec"], fontsize=7.6,
+        bbox=dict(boxstyle="round,pad=0.32", facecolor=PALETTE["fig_bg"], edgecolor=PALETTE["fft"], linewidth=0.95, alpha=0.95),
+    )
     ax3.set_title("Signal-Path P-Score (isolated DSP)", fontsize=10.8, fontweight="bold", loc="left", pad=8, color=PALETTE["text"])
     ax3.set_ylabel("Mean P-Score (0–100)", fontsize=9.2)
     ax3.set_xticks(x)
     ax3.set_xticklabels(xticks, color=PALETTE["text_sec"], fontsize=8.5)
-    ax3.set_ylim(0, 114)
-    ax3.legend(
-        frameon=True, facecolor=PALETTE["fig_bg"], edgecolor=PALETTE["spine"],
-        labelcolor=PALETTE["text_sec"], fontsize=7.6, loc="upper center", bbox_to_anchor=(0.5, -0.18), ncol=4,
+    ax3.set_ylim(0, 118)
+
+    # Unified centered bottom legend
+    legend_handles = [
+        Patch(facecolor=PALETTE["fft"], edgecolor=PALETTE["fig_bg"], label="Filter OFF"),
+        Patch(facecolor=PALETTE["welch"], edgecolor=PALETTE["fig_bg"], label="Bandpass ON"),
+        Patch(facecolor=to_rgba(PALETTE["fft"], 0.34), edgecolor=PALETTE["fft"], hatch="///", linewidth=1.05, label="Filter OFF (0% f0 lock)"),
+        Line2D([0], [0], color=PALETTE["critical"], linestyle="--", linewidth=1.3, label=f"Critical ({int(P_SCORE_CRITICAL)})"),
+        Line2D([0], [0], color=PALETTE["text_muted"], linestyle=":", linewidth=1.2, label=f"Warning ({int(P_SCORE_WARNING)})"),
+    ]
+    fig.legend(
+        handles=legend_handles,
+        loc="lower center", bbox_to_anchor=(0.515, 0.025), ncol=5,
+        frameon=True, facecolor=PALETTE["ax_bg"], edgecolor=PALETTE["spine"],
+        labelcolor=PALETTE["text_sec"], fontsize=8.4,
     )
 
     out_path.parent.mkdir(parents=True, exist_ok=True)

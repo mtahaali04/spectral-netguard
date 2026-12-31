@@ -1,52 +1,61 @@
 # Spectral NetGuard
 
-**Spectral NetGuard** is a dual-discipline **Computer Communication & Networks (CCN)** and **Digital Signal Processing (DSP)** real-time anomaly detection platform. It converts packet-arrival streams into uniform and irregular time-series telemetry to expose jittered Command-and-Control (C2) beacons, volumetric TCP SYN floods, and coordinated multi-host traffic clusters.
+![Version](https://img.shields.io/badge/version-v2.0.0-3FD8A4)
+![Python](https://img.shields.io/badge/python-3.12%2B-3FD8A4)
+![Backend](https://img.shields.io/badge/Flask--SocketIO-realtime-C68FE8)
+![DSP](https://img.shields.io/badge/NumPy%20%2F%20SciPy-DSP%20engine-3FD8A4)
+![IPS](https://img.shields.io/badge/IPS-nftables%20%7C%20iptables%20%7C%20Virtual-F05646)
+![Tests](https://img.shields.io/badge/pytest-27%20passed-3FD8A4)
 
-![Spectral NetGuard Walkthrough](docs/media/walkthrough.gif)
+**Spectral NetGuard** is a dual-discipline **Computer Communication & Networks (CCN)** and **Digital Signal Processing (DSP)** real-time anomaly detection and **Active Intrusion Prevention System (IPS)** platform. It transforms packet-arrival streams into uniform and irregular time-series telemetry to expose jittered Command-and-Control (C2) beacons, volumetric TCP SYN floods, and coordinated multi-host traffic clusters — then contains confirmed threats through a reversible **Detect → Decide → Contain → Rollback** workflow.
 
-## Screenshots
+![Spectral NetGuard v2.0.0 Walkthrough](docs/media/walkthrough.gif)
 
-### Dark Theme — Phosphor Lab (Graphite · Emerald `162°` · Violet `300°` · Vermilion `25°`)
-![Spectral NetGuard Dark Theme Dashboard](docs/media/dashboard-dark.png)
+## Visual Gallery
 
-### Light Theme — Vellum Lab (Archival Vellum · Emerald `162°` · Royal Violet `300°` · Vermilion `25°`)
-![Spectral NetGuard Light Theme Dashboard](docs/media/dashboard-light.png)
+### Overview — Phosphor Lab (Dark)
+*Graphite surfaces (`#070B0A` / `#0F1714`) · Phosphor Emerald `162°` · Spectral Violet `300°` · Signal Vermilion `25°` · Live containment ring, threat actions, and chronological countermeasures feed.*
 
-| C2 Beacon Inspection (Harmonic Comb + `Cepstrum` Tab) | Butterworth DSP Filter Lab (Live Passband Preview + Crosshair) |
+![Spectral NetGuard v2.0.0 Overview — Phosphor Lab Dark](docs/media/dashboard-dark.png)
+
+### Overview — Vellum Lab (Light)
+*Archival drafting vellum surfaces · Deep Instrument Emerald `162°` · Royal Spectral Violet `300°` · Signal Vermilion `25°` · Live canvas re-theming without reload.*
+
+![Spectral NetGuard v2.0.0 Overview — Vellum Lab Light](docs/media/dashboard-light.png)
+
+| DSP Filter Lab (`Waveform`, `Welch PSD` Harmonic Comb, `STFT` Waterfall, `ACF` & `P-Score`) | Active Containment (`DROP` / `SHAPE` Rules, TTL Expiry & Masked Allowlist) |
 | --- | --- |
-| ![C2 Beacon Inspection](docs/media/c2-inspection.png) | ![Butterworth DSP Filter Lab](docs/media/dsp-filter-lab.png) |
-| **PCAP Replay Scrubber (`sample_mixed_capture.pcap`)** | **LIVE Mode Safety Latch (Armed Containment)** |
-| ![PCAP Replay Scrubber](docs/media/pcap-replay.png) | ![LIVE Mode Safety Latch](docs/media/live-safety-latch.png) |
+| ![DSP Filter Lab](docs/media/dsp-filter-lab.png) | ![Active Containment](docs/media/active-containment.png) |
+| **Flow Matrix (5-Tuple Flows, `DBSCAN` Clusters & Anomaly Feed)** | **PCAP Replay (`sample_mixed_capture.pcap`, Scrubber & Density Histogram)** |
+| ![Flow Matrix](docs/media/flow-matrix.png) | ![PCAP Replay](docs/media/pcap-replay.png) |
+| **Incidents & Audit Log (`SYSTEM` / `DROP` / `SHAPE` Badges & Detail Drawer)** | **Mobile Responsive (`390×844` Single-Column Layout)** |
+| ![Incidents & Audit Log](docs/media/incidents-audit.png) | ![Mobile Responsive Overview](docs/media/mobile-overview.png) |
 
-## Key Capabilities
+## What's New in v2.0.0 & Core Capabilities
 
-- **Multi-Source Capture (`core/capture.py`)**
+- **Active IPS Containment Engine (`core/containment.py`)**
+  - **Dual-Backend Enforcement:** On Linux with root, automatically prefers **`nftables`** (`inet spectral_netguard` table with O(1) `@blocked_ips` / `@blocked_ips6` hash sets and per-IP `limit rate over` shaping) with clean fallback to **`iptables` / `ip6tables`**. In **SIM / PCAP** mode (or Windows / non-root), runs a real in-process **Virtual IPS** interceptor: `DROP` isolates both source and destination packets while `SHAPE` enforces a per-IP token bucket so contained signals visibly drop out of the Waveform, Spectrum, STFT Waterfall, and Flow Table.
+  - **3-Tier Containment Policy:** Switch live between **`Monitor`** (passive alerts only), **`Semi-Auto`** (default — flags critical threats with 1-click `Drop` / `Shape`), and **`Armed Auto`** (automatically drops critical C2 beacons and shapes volumetric SYN floods with configurable TTL auto-expiry).
+  - **Non-Bypassable Protected Allowlist:** Loopback, RFC protected CIDRs, discovered local host interface IPs, and default gateways cannot be blocked or auto-contained (`HTTP 403`). In the UI, standard RFC ranges remain visible while auto-detected host/gateway/IPv6 addresses stay collapsed and masked behind `Auto-detected Host Interfaces (N) — Reveal` for screenshot safety.
+  - **Reversible Audit Chain & Dry-Run Verification:** 1-click **Rollback** per rule, 2-click **`Release All`** reset, safe **`Test Containment`** dry-run (`POST /api/containment/test` against RFC 5737 `198.51.100.250`), standardized action categories (`SYSTEM` slate, `SUSPECT`/`DETECT` amber, `ALERT`/`DROP` vermilion, `SHAPE` violet, `UNBLOCK`/`DRY_RUN` emerald), and **JSON / CSV export** (`/api/containment/audit`).
+
+- **6-View Multi-Device Workspace UI (`templates/index.html`, `static/`)**
+  - **Sentinel-inspired layout architecture:** Persistent collapsible left navigation rail (off-canvas slide-over drawer on tablet/mobile) organizing **`Overview`**, **`DSP Filter Lab`**, **`Flow Matrix`**, **`PCAP Replay`**, **`Active Containment`**, and **`Incidents & Audit Log`**, plus a unified top command bar with mode switcher, `60s | 300s` window toggle, `Test Containment`, `Walkthrough`, theme switch, and Containment Mode pill.
+  - **Interactive 5-Step `Walkthrough` Tour (`static/js/tour.js`):** Guided spotlight tour stepping through Overview, Active Threats & 1-Click Containment, Active Defense Log, DSP Filter Lab, and Active Containment & Rollback.
+  - **Golden-Angle OKLCH 4-Color System + Typography:** `Inter` UI typography paired with `JetBrains Mono` (`tabular-nums`) for telemetry figures. **Phosphor Lab (Dark)** (graphite, emerald `162°`, violet `300°`, vermilion `25°`) and **Vellum Lab (Light)** (warm drafting vellum, deep emerald, royal violet, vermilion), with static calm dot-grid canvas, posture-reactive top wash, one-shot `650ms` new-row flashes, and full `prefers-reduced-motion` support.
+  - **True Responsive Design:** Fluid `max-width` caps tuned per view (`1280px` containment/audit/PCAP, `1480px` overview, `1600px` flow matrix, `100%` DSP lab) and rAF-debounced `ResizeObserver` chart sizing verified across `2560×1440`, `1920×1080`, `1366×768`, `820×1180`, and `390×844`.
+
+- **Multi-Source Capture & 5-Tuple Flow Engine (`core/capture.py`, `core/flow_tracker.py`)**
   - **Built-in Simulator** (zero root required): Poisson HTTPS/DNS/HTTP3 baseline, 20%–40% jittered C2 beacons with mid-run frequency shift (`2.0s ↔ 5.0s`), and controlled TCP SYN flood bursts.
-  - **PCAP / PCAPNG Replay**: Native binary libpcap (microsecond & nanosecond, LE/BE) and PCAPNG (SHB/IDB/EPB) parser with Ethernet/VLAN/Raw IP/Linux SLL decoding, scrubber timeline, speed controls (`0.5×–5×`), and built-in sample capture. Uses Scapy as fallback for exotic link types when installed.
-  - **Live NIC Capture**: Optional Scapy `AsyncSniffer` with clear availability diagnostics.
-- **5-Tuple Flow Tracking (`core/flow_tracker.py`)**
-  - Thread-safe ring buffers keyed by `(src_ip, dst_ip, dst_port, protocol)` with ephemeral source-port tracking, TCP flag ratio accounting (`SYN`, `SYN-ACK`, `ACK`, `RST`, `FIN`, `PSH`), and inter-arrival time (`IAT`) mean/std/CV.
-- **DSP Analysis Engine (`core/dsp_engine.py`)**
-  - Detrending (`none`, `mean`, `linear`) and windowing (`hann`, `hamming`, `blackman`, `flattop`, `rect`).
-  - Zero-phase forward-backward Butterworth SOS filtering (`lowpass`, `highpass`, `bandpass`, `bandstop`, orders 1–6).
-  - Welch averaged PSD, one-sided Raw FFT, and normalized Lomb-Scargle periodogram (with automatic point-process Bartlett fallback for constant-size beacon packets).
-  - Short-Time Fourier Transform (STFT) waterfall matrix, Shannon spectral entropy, and secondary autocorrelation peak detection.
-  - Uses SciPy / scikit-learn when installed, with exact pure-NumPy analytical fallbacks.
-- **Scoring & Clustering (`core/scorer.py`)**
-  - Multi-factor **P-Score (0–100)** combining IAT regularity, Rayleigh Z / spectral prominence, jitter-smoothed arrival envelope entropy, and smoothed autocorrelation peak.
-  - **SYN Flood Classifier** tracking active `SYN/s` and `SYN / max(SYN-ACK, 1)` ratios.
-  - **DBSCAN Flow Clustering** grouping correlated beacon hosts across calibrated spectral/behavioral features.
-- **Safe Active Containment (`core/containment.py`)**
-  - Linux `iptables` block/unblock engine with automatic **dry-run fallback** on Windows or non-root systems.
-  - Strict whitelist rejecting loopback, link-local, multicast, unspecified, and discovered local host IPs (`HTTP 403`).
-  - Blocked IPs are immediately dropped from live simulation and PCAP pipelines with full audit logging.
-- **Precision Instrument UI (`templates/index.html`, `static/`)**
-  - **Golden-Angle OKLCH 4-color system** (`61.8% / 23.6% / 14.6%`, WCAG 2.2 AA verified & sRGB in-gamut): **Phosphor Lab (Dark)** (optical-glass graphite `175°`, Phosphor Emerald `162°`, Spectral Violet `300°`, Signal Vermilion `25°`, obsidian→pine→emerald→violet STFT waterfall) and **Vellum Lab (Light)** (warm archival vellum `90°`, deep emerald `162°`, royal violet `300°`, vermilion `25°`, vellum→sage→emerald→violet STFT waterfall).
-  - **Interactive RF overlays (zero card bloat):** harmonic comb overlay (`f0..5f0` + `T=1/f0` pill) on peak hover or flagged flow selection, inline **`ACF | Cepstrum`** view toggle in the dock, live client-side **Butterworth passband preview** (`|H(f)|²` contour + shaded stopbands before clicking `Apply DSP`), **synchronized magnetic crosshair** across Waveform and STFT Waterfall, and inline **`60s | 300s`** Micro/Macro window scale toggle.
-  - Compact workbench controls: keyboard-accessible segmented pills with sliding active indicators (`SIM / PCAP / LIVE`, `Welch PSD / Raw FFT / Lomb-Scargle`, replay speed `0.5×–5×`), status-dot dropdowns (`Scenario`, `Butterworth Response`), honest `Stream` / `HTTP Poll` / `Paused` status badge, and stacked inline `Severity Mix` & `Band Occupancy` meters.
-  - Precision interaction polish: rolling `tabular-nums` KPI counters coalesced via `requestAnimationFrame`, single-pass border sweep strictly on new `CRITICAL` alerts, PCAP timeline scrubber with STFT anomaly ticks, `LIVE LOCKED` diagnostic banner, and **Slide-to-Confirm Safety Latch** (pointer drag + keyboard arm→confirm) for `LIVE` containment vs fast `SIMULATION` blocking.
-  - Calm flow-table actions: neutral-tinted `Normal` badges with a `162°` indicator dot, neutral-outlined `Block` buttons at rest on `Normal` rows (vermilion only on hover/focus and flagged threat rows).
-  - Zero external CDN dependencies; native Engine.IO v4 / Socket.IO v4 WebSocket client with HTTP polling fallback.
+  - **PCAP / PCAPNG Replay:** Native binary libpcap (µs/ns, LE/BE) and PCAPNG (SHB/IDB/EPB) parser with Ethernet/VLAN/Raw IP/Linux SLL decoding, drag-and-drop upload, built-in `sample_mixed_capture.pcap` (`559` pkts), interactive timeline scrubber, anomaly-density histogram, speed controls (`0.5×–5×`), and Scapy fallback for exotic link types.
+  - **Live NIC Capture:** Optional Scapy `AsyncSniffer` with clear interface/availability diagnostics and a Slide-to-Confirm Safety Latch when performing real `LIVE` firewall blocks.
+  - **5-Tuple Tracking:** Thread-safe ring buffers keyed by `(src_ip, dst_ip, dst_port, protocol)` with TCP flag ratio accounting (`SYN`, `SYN-ACK`, `ACK`, `RST`, `FIN`, `PSH`) and IAT mean/std/CV.
+
+- **DSP Analysis, Overlays & Scoring (`core/dsp_engine.py`, `core/scorer.py`)**
+  - Detrending (`none`, `mean`, `linear`), windowing (`hann`, `hamming`, `blackman`, `flattop`, `rect`), and 1st–6th order zero-phase Butterworth SOS filtering (`lowpass`, `highpass`, `bandpass`, `bandstop`).
+  - Welch averaged PSD, one-sided Raw FFT, normalized Lomb-Scargle periodogram, **Power Cepstrum** (`irfft(log(|FFT|² + ε))`) with harmonic-comb fundamental (`f0`) selection, Short-Time Fourier Transform (STFT) waterfall matrix, Shannon spectral entropy, and secondary autocorrelation peaks.
+  - **Interactive RF Overlays:** Harmonic comb hover pins (`f0..5f0` + `T = 1/f0`), inline **`ACF | Cepstrum`** panel toggle, live client-side **Butterworth `|H(f)|²` passband preview**, synchronized magnetic crosshair across Waveform and STFT Waterfall, and inline **`60s | 300s`** Micro/Macro scale toggle.
+  - **Scoring & Clustering:** Multi-factor **P-Score (0–100)**, **SYN Flood Classifier** (`SYN/s` and `SYN / max(SYN-ACK, 1)`), and **DBSCAN** clustering across correlated beacon hosts (SciPy/scikit-learn with pure-NumPy fallbacks).
 
 ## Quick Start
 
@@ -55,9 +64,11 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open `http://127.0.0.1:5000`. The simulator starts automatically in the `combined` scenario (normal Poisson HTTPS/DNS traffic + correlated jittered C2 beacons + SYN flood burst) with 36 seconds of pre-warmed history.
+Open `http://127.0.0.1:5000`. The simulator starts automatically in the `combined` scenario (Poisson HTTPS/DNS baseline + correlated jittered C2 beacons + TCP SYN flood burst) with pre-warmed history.
 
-> **Note:** On environments without `scipy`, `scikit-learn`, or `scapy`, all DSP, DBSCAN clustering, PCAP/PCAPNG replay, and simulation features still run cleanly using built-in NumPy/stdlib implementations.
+- **SIM / PCAP Mode (Cross-Platform, Zero Root):** Runs full DSP detection and real-time **Virtual IPS** packet suppression/shaping on Windows, macOS, and Linux without elevated privileges.
+- **LIVE Mode (Linux Root):** Enables Scapy live NIC capture and real kernel enforcement via `nftables` (`inet spectral_netguard`) or `iptables` / `ip6tables` fallback. Without root or on Windows, containment stays in safe dry-run mode and logs generated firewall commands without touching the host network stack.
+- **Optional dependencies:** Without `scipy`, `scikit-learn`, or `scapy`, all DSP, DBSCAN clustering, PCAP/PCAPNG replay, and simulation features still run cleanly using built-in NumPy/stdlib implementations.
 
 ## DSP Ablation & Empirical Benchmarks
 
@@ -131,13 +142,13 @@ python benchmarks/eval_pcap.py --pcap benchmarks/pcaps/<file>.pcap --labels benc
 ```text
 spectral-netguard/
 ├── app.py                        # Flask + SocketIO server, REST APIs, telemetry broadcaster
-├── config.py                     # Sampling rates, thresholds, whitelist & server defaults
+├── config.py                     # Sampling rates, thresholds, allowlist, IPS & server defaults
 ├── core/
 │   ├── capture.py                # PCAP/PCAPNG parser, replay controller, Scapy live sniffer
 │   ├── flow_tracker.py           # 5-tuple flow engine, TCP flag ratios, IAT ring buffers
-│   ├── dsp_engine.py             # Detrend, window, Butterworth SOS, Welch, FFT, Lomb-Scargle, STFT
+│   ├── dsp_engine.py             # Detrend, window, Butterworth SOS, Welch, FFT, Lomb-Scargle, Cepstrum, STFT
 │   ├── scorer.py                 # P-Score (Rayleigh Z + envelope), SYN flood, DBSCAN clustering
-│   └── containment.py            # iptables engine with strict whitelist & dry-run fallback
+│   └── containment.py            # Dual-backend IPS (nftables/iptables + Virtual IPS), allowlist & audit chain
 ├── simulator/
 │   ├── engine.py                 # Threaded scenario orchestrator
 │   ├── normal_traffic.py         # Poisson HTTPS/DNS/HTTP3 traffic
@@ -146,6 +157,7 @@ spectral-netguard/
 ├── tests/
 │   ├── test_dsp_engine.py        # Synthetic signal verification for all DSP primitives
 │   ├── test_flow_and_scorer.py   # Flow tracking, SYN flood, jittered C2 vs Poisson, DBSCAN
+│   ├── test_containment.py       # Virtual DROP/SHAPE, allowlist, TTL expiry, SYSTEM log & dry-run tests
 │   ├── test_api.py               # REST, PCAP upload/demo, containment, SocketIO tests
 │   └── test_benchmarks.py        # Evaluation harness labelers, metrics & self-test
 ├── benchmarks/
@@ -153,43 +165,64 @@ spectral-netguard/
 │   ├── eval_pcap.py              # Real-world PCAP evaluation CLI (JSON / CTU-13 binetflow)
 │   ├── pcaps/README.md           # Drop directory layout (captures/zips/bins gitignored)
 │   └── results/                  # Ablation CSV/JSON and evaluation artifacts
+├── requirements.txt              # Slim runtime dependencies
 ├── requirements-bench.txt        # Optional plotting dependencies (matplotlib, Pillow)
-├── templates/index.html          # Edge-to-edge telemetry workbench
-├── docs/media/                   # README screenshots and animated walkthrough GIF
+├── templates/index.html          # 6-view multi-device workspace shell
+├── docs/media/                   # v2.0.0 screenshots, animated walkthrough GIF & benchmark charts
+│   ├── walkthrough.gif
+│   ├── dashboard-dark.png
+│   ├── dashboard-light.png
+│   ├── dsp-filter-lab.png
+│   ├── active-containment.png
+│   ├── flow-matrix.png
+│   ├── pcap-replay.png
+│   ├── incidents-audit.png
+│   ├── mobile-overview.png
+│   ├── bench-jitter-ablation.png
+│   └── bench-filter-ablation.png
 └── static/
     ├── css/tokens.css            # Phosphor Lab (Dark) & Vellum Lab (Light) OKLCH tokens
-    ├── css/style.css             # Precision instrument layout & responsive rules
+    ├── css/style.css             # Multi-view layout, depth tokens & 5-tier responsive rules
     └── js/
-        ├── charts.js             # High-DPI Canvas 2D Waveform, Spectrum, STFT, ACF charts
+        ├── charts.js             # High-DPI Canvas 2D Waveform, Spectrum, STFT, ACF/Cepstrum charts
         ├── lab.js                # DSP Filter Lab & PCAP replay scrubber controller
-        └── app.js                # State store, WebSocket client, bidirectional cross-panel sync
+        ├── workspace.js          # 6-view navigation, Active Containment, Audit Log & detail drawer
+        ├── tour.js               # 5-step interactive Walkthrough spotlight overlay
+        └── app.js                # State store, WebSocket client & cross-panel sync
 ```
 
 ## REST API Overview
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/status` | Server mode, simulator, PCAP, live NIC, DSP, containment state |
+| `GET` | `/api/status` | Server mode, simulator, PCAP, live NIC, DSP & containment state |
 | `GET` | `/api/telemetry` | Full snapshot frame (optional `?flow_id=...` or `__global__`) |
-| `POST` | `/api/mode` | Switch mode: `{"mode": "sim" \| "pcap" \| "live"}` |
+| `POST` | `/api/mode` | Switch ingestion mode: `{"mode": "sim" \| "pcap" \| "live"}` |
 | `POST` | `/api/sim/start` | Start scenario (`baseline`, `c2_beacon`, `syn_flood`, `combined`) |
 | `POST` | `/api/sim/stop` | Stop simulator thread |
 | `POST` | `/api/sim/shift` | Toggle or set C2 beacon interval (`2.0s ↔ 5.0s`) |
 | `POST` | `/api/dsp/config` | Update estimator, window, detrend, Butterworth filter, `fs`, `window_sec` |
-| `POST` | `/api/pcap/demo` | Load built-in 60s mixed `.pcap` capture |
+| `POST` | `/api/pcap/demo` | Load built-in 60s mixed `.pcap` capture (`sample_mixed_capture.pcap`) |
 | `POST` | `/api/pcap/upload` | Upload multipart `.pcap` / `.pcapng` capture |
 | `POST` | `/api/pcap/control` | Replay control: `play`, `pause`, `seek`, `speed` (`0.5/1/2/5`) |
 | `GET` | `/api/flows` | Scored active 5-tuple flows and DBSCAN clusters |
 | `GET` | `/api/flows/<id>/analysis` | Single-flow DSP & P-Score factor breakdown |
-| `GET` | `/api/containment` | Blocked IPs, whitelist CIDRs, dry-run flag, audit log |
-| `POST` | `/api/containment/block` | Block IP (enforces whitelist; `403` for protected IPs) |
-| `POST` | `/api/containment/unblock` | Remove IP block rule |
-| `POST` | `/api/containment/settings` | Toggle `auto_contain` policy |
+| `GET` | `/api/containment` | Active rules, policy mode, allowlist (RFC + host interfaces), metrics & audit log |
+| `POST` | `/api/containment/drop` | Apply `DROP` rule to target IP (alias: `/api/containment/block`; `403` for allowlisted IPs) |
+| `POST` | `/api/containment/shape` | Apply per-IP token-bucket `SHAPE` rate-limit rule |
+| `POST` | `/api/containment/rollback` | Remove an active `DROP` / `SHAPE` rule (alias: `/api/containment/unblock`) |
+| `POST` | `/api/containment/release_all` | Clear all active containment rules and restore traffic |
+| `POST` | `/api/containment/mode` | Set IPS mode: `{"mode": "monitor" \| "semi_auto" \| "armed_auto"}` |
+| `POST` | `/api/containment/settings` | Update `mode`, `auto_contain`, `auto_ttl_sec`, `shape_rate_pps`, `shape_burst` |
+| `POST` | `/api/containment/test` | Safe dry-run verification against RFC 5737 `198.51.100.250` (logs `DRY_RUN`) |
+| `GET` | `/api/containment/audit` | Export/filter audit chain (`?format=json\|csv&action=...&download=1`) |
 
 ## Verification
 
 ```bash
 python -m py_compile app.py config.py core/*.py simulator/*.py tests/*.py
-node --check static/js/charts.js static/js/lab.js static/js/app.js
-pytest -v
+node --check static/js/charts.js static/js/lab.js static/js/workspace.js static/js/tour.js static/js/app.js
+python -m pytest -v
 ```
+
+Latest verified test run: **`27 passed`** across `test_api.py`, `test_benchmarks.py`, `test_containment.py`, `test_dsp_engine.py`, and `test_flow_and_scorer.py`.

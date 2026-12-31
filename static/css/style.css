@@ -795,7 +795,7 @@ button:disabled {
 
 .meta-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: minmax(210px, 1.85fr) repeat(5, minmax(0, 1fr));
   gap: 1px;
   background: var(--border-subtle);
   border: 1px solid var(--border-subtle);
@@ -2754,9 +2754,10 @@ body {
 }
 
 .ov-stat-val {
-  font-size: clamp(22px, 1.55vw, 28px);
+  font-size: clamp(19px, 1.35vw, 24px);
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.15;
+  white-space: nowrap;
 }
 
 .enforce-ring-row {
@@ -3300,5 +3301,663 @@ body {
   .manual-row-2,
   .intercept-empty-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* =====================================================================
+ * Pre-v2.0.0 Responsive Proportions, Surgical Fixes & Micro-Transitions
+ * ===================================================================== */
+
+/* 1. Static Dot-Grid Canvas + State-Reactive Top Wash */
+.views {
+  position: relative;
+  background-color: var(--bg-canvas);
+  background-image: var(--canvas-dots);
+  background-size: 24px 24px;
+  background-position: 0 0;
+  overflow-x: hidden;
+}
+
+.views-wash {
+  position: sticky;
+  top: 0;
+  height: 0;
+  overflow: visible;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.wash-layer {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 240px;
+  opacity: 0;
+  transition: opacity 600ms ease;
+  pointer-events: none;
+}
+
+.wash-nominal { background: var(--wash-nominal); }
+.wash-critical { background: var(--wash-critical); }
+.wash-armed { background: var(--wash-armed); }
+
+.app-shell[data-posture="nominal"] .wash-nominal,
+.app-shell[data-posture="critical"] .wash-critical,
+.app-shell[data-posture="armed"] .wash-armed {
+  opacity: 1;
+}
+
+.view {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.view.active {
+  animation: view-enter 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 2. Fluid max-width Caps by View Type */
+.page-pad {
+  max-width: 1280px;
+  width: 100%;
+  margin-inline: auto;
+  padding: 14px 16px;
+  gap: 12px;
+}
+
+.ov-grid {
+  max-width: 1480px;
+  width: 100%;
+  margin-inline: auto;
+  padding: 14px 16px;
+  gap: 14px;
+  grid-template-rows: auto auto;
+  align-items: stretch;
+  flex: 0 0 auto;
+}
+
+.flows-layout {
+  max-width: 1600px;
+  width: 100%;
+  margin-inline: auto;
+}
+
+.view-lab {
+  max-width: 100%;
+}
+
+/* 3. Content-Hugging Card Heights & Zero Mid-Card Voids (Fix #2) */
+.view-overview.active {
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
+}
+
+.ov-card,
+.panel-card {
+  padding: 14px 16px;
+  transition: border-color 120ms ease;
+}
+
+.ov-card:hover,
+.panel-card:hover {
+  border-color: var(--border-default);
+}
+
+#ovTrafficCard,
+#ovThreatsCard,
+#ovSummaryCard {
+  max-height: 360px;
+}
+
+.ov-spark-wrap {
+  height: 158px;
+  flex: 0 0 auto;
+}
+
+#ovThreatsCard .ov-scroll {
+  max-height: 274px;
+}
+
+#ovLogCard,
+#ovStatusCard {
+  height: auto;
+  min-height: 240px;
+}
+
+#ovLogCard .ov-scroll {
+  max-height: 312px;
+}
+
+#ovSummaryCard,
+.ov-status-body {
+  gap: 12px;
+  justify-content: flex-start;
+}
+
+.enforce-ring-row,
+.ov-quick-actions {
+  margin-top: 0;
+}
+
+.kpi-4-grid {
+  gap: 12px;
+}
+
+.kpi-mini-card {
+  padding: 12px 16px;
+  min-height: 70px;
+  gap: 2px;
+}
+
+.kpi-mini-card .hero-kpi {
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.timeline-strip-card {
+  padding: 10px 16px;
+  gap: 6px;
+}
+
+.audit-timeline-bars {
+  height: 34px;
+}
+
+#interceptionActivityCard {
+  padding: 12px 16px;
+  gap: 8px;
+}
+
+.intercept-stat {
+  padding: 7px 10px;
+}
+
+#rulesCard .table-scroll {
+  min-height: 84px;
+}
+
+.pcap-scrubber-card {
+  gap: 10px;
+}
+
+.pcap-density-wrap {
+  height: 76px;
+}
+
+.pcap-empty-state .pcap-density-wrap {
+  height: 56px;
+}
+
+/* 4. Unclipped Reason Text (Fix #4) & Anomaly Markers Frequency Width */
+.scroll-x-touch {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}
+
+.audit-table th:not(:nth-child(4)),
+.audit-table td:not(:nth-child(4)) {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.audit-table th:nth-child(4),
+.audit-table td.reason-cell {
+  width: 44%;
+  min-width: 280px;
+  max-width: none;
+  white-space: normal;
+  word-break: break-word;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.4;
+}
+
+.audit-table tbody tr {
+  height: auto;
+  min-height: 40px;
+}
+
+.audit-table td {
+  padding: 8px 10px;
+  vertical-align: top;
+}
+
+.defense-row {
+  grid-template-columns: 72px minmax(112px, max-content) 126px minmax(0, 1fr) 68px 66px auto;
+  gap: 10px;
+}
+
+/* 5. Smooth Slide-Over Audit Detail Drawer (always mounted, opacity/transform) */
+.drawer-backdrop {
+  display: block;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.drawer-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.audit-drawer {
+  display: flex;
+  transform: translateX(100%);
+  pointer-events: none;
+  transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.audit-drawer.open {
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+/* 6. Restrained Tactile Micro-Interactions & One-Shot Row Flash */
+.btn:active:not(:disabled),
+.rail-item:active,
+.mode-pill:active {
+  transform: scale(0.98);
+}
+
+.btn,
+.rail-item,
+.mode-pill {
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 90ms ease;
+}
+
+#ovEnforceRing circle,
+.factor-fill,
+.pscore-fill,
+.bar-seg,
+.intercept-fill {
+  transition: stroke-dasharray 240ms ease-out, stroke-dashoffset 240ms ease-out, width 240ms ease-out;
+}
+
+@keyframes dot-breathe {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.86);
+  }
+}
+
+.conn-pill.live .conn-dot {
+  animation: dot-breathe 2.4s ease-in-out infinite;
+}
+
+.mode-pill.mode-armed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mode-pill.mode-armed::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-critical);
+  animation: dot-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes flash-crit {
+  from { background-color: oklch(0.66 0.19 25 / 0.24); }
+  to { background-color: transparent; }
+}
+@keyframes flash-shape {
+  from { background-color: oklch(0.75 0.135 300 / 0.22); }
+  to { background-color: transparent; }
+}
+@keyframes flash-ok {
+  from { background-color: oklch(0.79 0.145 162 / 0.22); }
+  to { background-color: transparent; }
+}
+@keyframes flash-sys {
+  from { background-color: rgba(148, 163, 184, 0.22); }
+  to { background-color: transparent; }
+}
+@keyframes flash-suspect {
+  from { background-color: oklch(0.78 0.14 75 / 0.22); }
+  to { background-color: transparent; }
+}
+
+.row-flash-crit { animation: flash-crit 650ms ease-out 1; }
+.row-flash-shape { animation: flash-shape 650ms ease-out 1; }
+.row-flash-ok { animation: flash-ok 650ms ease-out 1; }
+.row-flash-sys { animation: flash-sys 650ms ease-out 1; }
+.row-flash-suspect { animation: flash-suspect 650ms ease-out 1; }
+
+/* 7. Off-Canvas Mobile/Tablet Navigation Drawer Controls */
+.mobile-nav-btn,
+.mobile-rail-close,
+.rail-backdrop {
+  display: none;
+}
+
+/* Laptop (1025px–1439px) */
+@media (max-width: 1439px) and (min-width: 1025px) {
+  .topbar {
+    gap: 6px;
+    padding: 0 10px;
+  }
+
+  .topbar-group {
+    gap: 5px;
+  }
+
+  .topbar .btn {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+}
+
+/* Tablet & Below (<= 1024px): Off-Canvas Drawer + Reflow */
+@media (max-width: 1024px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+    height: auto;
+    min-height: 100vh;
+    overflow-x: clip;
+  }
+
+  .workspace,
+  .views,
+  .view,
+  .view.active,
+  .view-lab,
+  .view-flows.active {
+    height: auto;
+    overflow: visible;
+  }
+
+  .mobile-nav-btn,
+  .mobile-rail-close {
+    display: inline-flex;
+  }
+
+  .rail-toggle {
+    display: none;
+  }
+
+  .rail-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 170;
+    background: rgba(3, 8, 7, 0.56);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .rail-backdrop.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .rail {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 248px;
+    z-index: 180;
+    transform: translateX(-100%);
+    transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    box-shadow: 8px 0 32px rgba(0, 0, 0, 0.44);
+  }
+
+  .app-shell[data-drawer="open"] .rail {
+    transform: translateX(0);
+  }
+
+  /* Override desktop collapsed icon-only styles inside the mobile/tablet drawer */
+  .app-shell[data-rail="collapsed"] .rail-header {
+    justify-content: space-between;
+    padding: 0 8px 0 10px;
+  }
+  .app-shell[data-rail="collapsed"] .brand {
+    display: flex;
+  }
+  .app-shell[data-rail="collapsed"] .rail-group-label {
+    display: block;
+  }
+  .app-shell[data-rail="collapsed"] .rail-item {
+    justify-content: flex-start;
+    padding: 0 8px;
+  }
+  .app-shell[data-rail="collapsed"] .rail-label {
+    display: inline;
+  }
+  .app-shell[data-rail="collapsed"] .rail-footer {
+    align-items: flex-start;
+    padding: 8px;
+  }
+  .app-shell[data-rail="collapsed"] .rail-status-pill span:not(.conn-dot),
+  .app-shell[data-rail="collapsed"] .rail-uptime {
+    display: inline;
+  }
+
+  #ovTrafficCard,
+  #ovThreatsCard,
+  #ovSummaryCard,
+  #ovLogCard,
+  #ovStatusCard {
+    max-height: none;
+    min-height: 0;
+    height: auto;
+  }
+
+  .ov-scroll {
+    flex: 0 0 auto;
+    min-height: 0;
+    max-height: 320px;
+    overflow-y: auto;
+  }
+
+  .ov-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #ovSummaryCard,
+  #ovLogCard,
+  #ovStatusCard {
+    grid-column: span 2;
+  }
+
+  .kpi-4-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .view-lab .workbench,
+  .view-lab .main-pane,
+  .flows-layout {
+    grid-template-columns: 1fr;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .view-lab .charts-row,
+  .view-lab .plot-panel,
+  .view-lab .waterfall-panel {
+    flex: none;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .view-lab .canvas-wrap {
+    flex: none;
+    height: 230px;
+  }
+
+  .view-lab .waterfall-wrap {
+    flex: none;
+    height: 200px;
+  }
+
+  .view-lab .dock {
+    border-left: none;
+    border-top: 1px solid var(--card-border);
+  }
+
+  .defense-row {
+    min-width: 580px;
+  }
+}
+
+/* Mobile (<= 768px, tested at 390x844) */
+@media (max-width: 768px) {
+  .topbar {
+    height: auto;
+    min-height: 48px;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    gap: 6px;
+    overflow: visible;
+  }
+
+  .topbar-group {
+    flex-wrap: wrap;
+    gap: 5px;
+    max-width: 100%;
+    flex-shrink: 1;
+  }
+
+  .view-title {
+    font-size: 18px;
+  }
+
+  .mode-bar {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .ov-grid,
+  .kpi-4-grid,
+  .contain-grid,
+  .pcap-hero-grid,
+  .manual-row-2,
+  .intercept-empty-grid,
+  .meta-grid,
+  .charts-row,
+  .meters-strip,
+  .ov-quick-actions {
+    grid-template-columns: 1fr;
+  }
+
+  #ovSummaryCard,
+  #ovLogCard,
+  #ovStatusCard,
+  .ov-card-span2,
+  .contain-span2 {
+    grid-column: span 1;
+  }
+
+  .page-pad,
+  .ov-grid {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .pcap-dropzone {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .manual-ip-input {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .intercept-row {
+    grid-template-columns: 108px 62px 1fr 84px;
+    gap: 6px;
+  }
+
+  .table-scroll,
+  .scroll-x-touch {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+
+  .audit-table th:nth-child(4),
+  .audit-table td.reason-cell {
+    min-width: 220px;
+  }
+
+  .audit-drawer {
+    width: 100vw;
+    max-width: 100%;
+    border-left: none;
+  }
+
+  .kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .flows-toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .flows-toolbar .filter-tabs {
+    flex-wrap: wrap;
+  }
+
+  .contain-head-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* 8. Strict Reduced Motion Guard */
+@media (prefers-reduced-motion: reduce) {
+  .view.active,
+  .conn-pill.live .conn-dot,
+  .mode-pill.mode-armed::before,
+  .row-flash-crit,
+  .row-flash-shape,
+  .row-flash-ok,
+  .row-flash-sys,
+  .row-flash-suspect {
+    animation: none !important;
+  }
+
+  .wash-layer,
+  .rail,
+  .rail-backdrop,
+  .audit-drawer,
+  .drawer-backdrop,
+  .ov-card,
+  .panel-card,
+  .btn,
+  .rail-item,
+  .mode-pill,
+  #ovEnforceRing circle,
+  .factor-fill,
+  .pscore-fill,
+  .bar-seg,
+  .intercept-fill {
+    transition: none !important;
   }
 }

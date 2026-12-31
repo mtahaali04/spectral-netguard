@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "generated_at_utc": "2026-12-26T21:38:36.018855+00:00",
+    "generated_at_utc": "2026-12-31T13:43:08.197801+00:00",
     "seed": 42,
     "n_trials_per_cell": 20,
-    "elapsed_sec": 70.26,
+    "elapsed_sec": 67.89,
     "python_version": "3.13.13",
     "thresholds": {
       "p_score_warning": 50.0,
@@ -69,6 +69,7 @@
       "fft": {
         "n_flows": 8640,
         "mean_p_score": 12.93,
+        "median_p_score": 12.7,
         "std_p_score": 1.97,
         "p95_p_score": 16.2,
         "max_p_score": 29.3,
@@ -78,6 +79,7 @@
       "welch": {
         "n_flows": 8640,
         "mean_p_score": 3.0,
+        "median_p_score": 2.3,
         "std_p_score": 3.02,
         "p95_p_score": 8.9,
         "max_p_score": 29.3,
@@ -87,6 +89,7 @@
       "lomb_scargle": {
         "n_flows": 8640,
         "mean_p_score": 10.93,
+        "median_p_score": 10.7,
         "std_p_score": 2.2,
         "p95_p_score": 14.6,
         "max_p_score": 31.1,
