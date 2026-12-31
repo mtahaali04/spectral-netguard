@@ -9,27 +9,56 @@
 
 **Spectral NetGuard** is a dual-discipline **Computer Communication & Networks (CCN)** and **Digital Signal Processing (DSP)** real-time anomaly detection and **Active Intrusion Prevention System (IPS)** platform. It transforms packet-arrival streams into uniform and irregular time-series telemetry to expose jittered Command-and-Control (C2) beacons, volumetric TCP SYN floods, and coordinated multi-host traffic clusters — then contains confirmed threats through a reversible **Detect → Decide → Contain → Rollback** workflow.
 
-![Spectral NetGuard v2.0.0 Walkthrough](docs/media/walkthrough.gif)
+![Spectral NetGuard v2.0.0 Walkthrough](docs/media/walkthrough-v2.gif)
 
 ## Visual Gallery
 
 ### Overview — Phosphor Lab (Dark)
 *Graphite surfaces (`#070B0A` / `#0F1714`) · Phosphor Emerald `162°` · Spectral Violet `300°` · Signal Vermilion `25°` · Live containment ring, threat actions, and chronological countermeasures feed.*
 
-![Spectral NetGuard v2.0.0 Overview — Phosphor Lab Dark](docs/media/dashboard-dark.png)
+![Overview — Phosphor Lab (Dark)](docs/media/dashboard-dark.png)
 
-### Overview — Vellum Lab (Light)
+### DSP Filter Lab — Waveform, Welch PSD, STFT Waterfall & P-Score Factors
+*Full-width time-domain waveform, Welch PSD harmonic comb (`f0..5f0`), STFT waterfall spectrogram, inline `ACF | Cepstrum` dock, and live P-Score contribution bars.*
+
+![DSP Filter Lab — Waveform, Welch PSD, STFT Waterfall & P-Score Factors](docs/media/dsp-filter-lab.png)
+
+### Active Containment — DROP / SHAPE Rules, TTL Expiry & Masked Allowlist
+*Active rule enforcement table with live intercepted packet counts, 1-click Rollback, manual rule controls, and privacy-masked Protected Allowlist.*
+
+![Active Containment — DROP / SHAPE Rules, TTL Expiry & Masked Allowlist](docs/media/active-containment.png)
+
+<details>
+<summary><strong>More Views (Flow Matrix, PCAP Replay, Incidents &amp; Audit Log, Light Theme &amp; Mobile)</strong></summary>
+
+### Flow Matrix
+*5-tuple flow table, `DBSCAN` cluster indicators, and prioritized 3-tier Anomaly Feed.*
+
+![Flow Matrix](docs/media/flow-matrix.png)
+
+### PCAP Replay
+*Drag-and-drop import zone, built-in `sample_mixed_capture.pcap` (`559` pkts), interactive Replay Scrubber, Anomaly Density Histogram, and PCAP Anomaly Markers.*
+
+![PCAP Replay](docs/media/pcap-replay.png)
+
+### Incidents & Audit Log
+*Filterable `SYSTEM` / `ALERT` / `DROP` / `SHAPE` / `UNBLOCK` timeline, Event Frequency strip, and slide-over Detail Drawer.*
+
+![Incidents & Audit Log](docs/media/incidents-audit.png)
+
+### Vellum Lab (Light Theme)
 *Archival drafting vellum surfaces · Deep Instrument Emerald `162°` · Royal Spectral Violet `300°` · Signal Vermilion `25°` · Live canvas re-theming without reload.*
 
-![Spectral NetGuard v2.0.0 Overview — Vellum Lab Light](docs/media/dashboard-light.png)
+![Vellum Lab (Light Theme)](docs/media/dashboard-light.png)
 
-| DSP Filter Lab (`Waveform`, `Welch PSD` Harmonic Comb, `STFT` Waterfall, `ACF` & `P-Score`) | Active Containment (`DROP` / `SHAPE` Rules, TTL Expiry & Masked Allowlist) |
-| --- | --- |
-| ![DSP Filter Lab](docs/media/dsp-filter-lab.png) | ![Active Containment](docs/media/active-containment.png) |
-| **Flow Matrix (5-Tuple Flows, `DBSCAN` Clusters & Anomaly Feed)** | **PCAP Replay (`sample_mixed_capture.pcap`, Scrubber & Density Histogram)** |
-| ![Flow Matrix](docs/media/flow-matrix.png) | ![PCAP Replay](docs/media/pcap-replay.png) |
-| **Incidents & Audit Log (`SYSTEM` / `DROP` / `SHAPE` Badges & Detail Drawer)** | **Mobile Responsive (`390×844` Single-Column Layout)** |
-| ![Incidents & Audit Log](docs/media/incidents-audit.png) | ![Mobile Responsive Overview](docs/media/mobile-overview.png) |
+### Mobile Responsive (`390×844`)
+*Stacked single-column responsive layout with off-canvas navigation drawer and zero horizontal overflow.*
+
+<p align="center">
+  <img src="docs/media/mobile-overview.png" width="320" alt="Mobile Responsive Overview" />
+</p>
+
+</details>
 
 ## What's New in v2.0.0 & Core Capabilities
 
@@ -169,7 +198,7 @@ spectral-netguard/
 ├── requirements-bench.txt        # Optional plotting dependencies (matplotlib, Pillow)
 ├── templates/index.html          # 6-view multi-device workspace shell
 ├── docs/media/                   # v2.0.0 screenshots, animated walkthrough GIF & benchmark charts
-│   ├── walkthrough.gif
+│   ├── walkthrough-v2.gif
 │   ├── dashboard-dark.png
 │   ├── dashboard-light.png
 │   ├── dsp-filter-lab.png
